@@ -6,19 +6,52 @@ use syahrulzzadie\SatuSehat\JsonResponse as jsonResponse;
 
 class HttpRequest
 {
+    /** Handle curl dipakai ulang dalam satu proses: koneksi HTTPS keep-alive, tanpa handshake TLS tiap request. */
+    private static $ch = null;
+
+    /**
+     * Penjaga duplikat POST (diisi aplikasi, mis. SIM): fn(string $url, string $body): ?string. Bila mengembalikan string,
+     * string itu dipakai sebagai respons dan POST tidak dilakukan (data yang sama sudah pernah tersimpan di Satu Sehat).
+     */
+    public static $sebelumPost = null;
+
+    /** fn(string $url, string $body, array $hasil): void, dipanggil setelah POST (hasil berisi status, response / message, http_code). */
+    public static $setelahPost = null;
+
+    private static function handle()
+    {
+        if (self::$ch === null) {
+            self::$ch = curl_init();
+        } else {
+            curl_reset(self::$ch);
+        }
+        return self::$ch;
+    }
+
+    private static function tutup()
+    {
+        if (self::$ch !== null) {
+            curl_close(self::$ch);
+            self::$ch = null;
+        }
+    }
+
     /**
      * Kirim request ke Satu Sehat. Jika token ditolak (401), token di-cache
-     * dibuang lalu request diulang sekali dengan token baru.
+     * dibuang lalu request diulang sekali dengan token baru. Bila dibatasi
+     * (429 rate limit), request diulang sekali setelah jeda singkat.
      */
-    private static function send($method, $url, $body, $contentType, $retry = true, $headers = [])
+    private static function send($method, $url, $body, $contentType, $retry = true, $headers = [], $retryLimit = true)
     {
         $getToken = jsonResponse\Auth::getToken();
         if (!$getToken['status']) {
             return jsonResponse\Error::getToken($getToken);
         }
         try {
-            $ch = curl_init($url);
+            $ch = self::handle();
+            curl_setopt($ch, CURLOPT_URL, $url);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_ENCODING, ''); // terima gzip: respons lebih kecil
             curl_setopt($ch, CURLOPT_TIMEOUT, 30);
             if ($method == 'GET') {
                 curl_setopt($ch, CURLOPT_HTTPGET, true);
@@ -38,21 +71,26 @@ class HttpRequest
             $response = curl_exec($ch);
             if (curl_errno($ch)) {
                 $message = curl_error($ch);
-                curl_close($ch);
+                self::tutup(); // koneksi bermasalah: request berikutnya membuka koneksi baru
                 return [
                     'status' => false,
                     'message' => $message
                 ];
             }
             $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
             if ($httpCode == 401 && $retry) {
                 jsonResponse\Auth::forgetToken();
-                return self::send($method, $url, $body, $contentType, false, $headers);
+                return self::send($method, $url, $body, $contentType, false, $headers, $retryLimit);
+            }
+            // hanya 429: request pasti belum diproses, jadi aman diulang (503/504 bisa sudah tersimpan -> duplikat)
+            if ($httpCode == 429 && $retryLimit) {
+                sleep(2);
+                return self::send($method, $url, $body, $contentType, $retry, $headers, false);
             }
             return [
                 'status' => true,
-                'response' => $response
+                'response' => $response,
+                'http_code' => $httpCode
             ];
         } catch (\Exception $e) {
             return ['status' => false, 'message' => $e->getMessage()];
@@ -66,7 +104,26 @@ class HttpRequest
 
     public static function post($url,$formData)
     {
-        return self::send('POST', $url, json_encode($formData), 'application/json');
+        $body = json_encode($formData);
+        if (self::$sebelumPost) {
+            try {
+                $tersimpan = (self::$sebelumPost)($url, $body);
+            } catch (\Throwable $e) {
+                $tersimpan = null; // penjaga bermasalah: kirim seperti biasa
+            }
+            if ($tersimpan !== null) {
+                return ['status' => true, 'response' => $tersimpan, 'http_code' => 200, 'dari_penjaga' => true];
+            }
+        }
+        $hasil = self::send('POST', $url, $body, 'application/json');
+        if (self::$setelahPost) {
+            try {
+                (self::$setelahPost)($url, $body, $hasil);
+            } catch (\Throwable $e) {
+                // pencatatan gagal tidak membatalkan hasil kirim
+            }
+        }
+        return $hasil;
     }
 
     /**
