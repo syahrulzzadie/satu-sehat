@@ -33,7 +33,7 @@ class Fhir
                 ]
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,$resourceType);
     }
 
     /**
@@ -45,7 +45,7 @@ class Fhir
         $data = json_decode($response,true);
         $resType = $data['resourceType'] ?? null;
         if ($resType != 'Bundle') {
-            return Error::checkOperationOutcome($resType,$data);
+            return Error::checkOperationOutcome($resType,$data,$resourceType);
         }
         $entries = [];
         foreach ($data['entry'] ?? [] as $item) {
@@ -83,7 +83,7 @@ class Fhir
         $data = json_decode($response,true);
         $resType = $data['resourceType'] ?? null;
         if ($resType != 'Bundle') {
-            return Error::checkOperationOutcome($resType,$data);
+            return Error::checkOperationOutcome($resType,$data,'Bundle');
         }
         $entries = [];
         foreach ($data['entry'] ?? [] as $item) {

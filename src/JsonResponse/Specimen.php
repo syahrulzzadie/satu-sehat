@@ -30,7 +30,7 @@ class Specimen
                 'data' => self::toData($data)
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'Specimen');
     }
 
     public static function history($response)

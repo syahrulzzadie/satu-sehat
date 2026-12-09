@@ -2,6 +2,7 @@
 
 namespace syahrulzzadie\SatuSehat\JsonData;
 
+use syahrulzzadie\SatuSehat\Utilitys\Fhir;
 use syahrulzzadie\SatuSehat\Utilitys\DateTimeFormat;
 use syahrulzzadie\SatuSehat\Utilitys\Enviroment;
 use syahrulzzadie\SatuSehat\Utilitys\StrHelper;
@@ -35,17 +36,17 @@ class Observation
                 ]
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "performer"=> [
                 [
-                    "reference"=> "Practitioner/".$practitioner->ihs_number,
+                    "reference"=> Fhir::ref('Practitioner', $practitioner->ihs_number),
                     "display"=> $practitioner->name
                 ]
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number,
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Pemeriksaan fisik pada ".StrHelper::dateTimeId($encounter->period_start)
             ],
             "effectiveDateTime"=> DateTimeFormat::parse($effectiveDateTime ?? $encounter->period_start),
@@ -87,17 +88,17 @@ class Observation
                 ]
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "performer"=> [
                 [
-                    "reference"=> "Practitioner/".$practitioner->ihs_number,
+                    "reference"=> Fhir::ref('Practitioner', $practitioner->ihs_number),
                     "display"=> $practitioner->name
                 ]
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number,
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Pemeriksaan fisik pada ".StrHelper::dateTimeId($encounter->period_start)
             ],
             "effectiveDateTime"=> DateTimeFormat::parse($effectiveDateTime ?? $encounter->period_start),
@@ -138,7 +139,7 @@ class Observation
         ];
         if (!empty($specimenIhs)) {
             $formData["specimen"] = [
-                "reference"=> "Specimen/".$specimenIhs
+                "reference"=> Fhir::ref('Specimen', $specimenIhs)
             ];
         }
         return $formData;
@@ -246,26 +247,26 @@ class Observation
                 ]
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number)
             ],
             "effectiveDateTime"=> DateTimeFormat::parse($effectiveDateTime),
             "issued"=> DateTimeFormat::parse($issuedDateTime ?? $effectiveDateTime),
             "performer"=> [
                 [
-                    "reference"=> "Practitioner/".$practitioner->ihs_number,
+                    "reference"=> Fhir::ref('Practitioner', $practitioner->ihs_number),
                     "display"=> $practitioner->name
                 ],
                 [
-                    "reference"=> "Organization/".$organizationId
+                    "reference"=> Fhir::ref('Organization', $organizationId)
                 ]
             ],
             "basedOn"=> [
                 [
-                    "reference"=> "ServiceRequest/".$serviceRequestIhs
+                    "reference"=> Fhir::ref('ServiceRequest', $serviceRequestIhs)
                 ]
             ],
             "valueString"=> $value

@@ -9,7 +9,7 @@ class MedicationDispense
     public static function convert($response)
     {
         $data = json_decode($response, true);
-        $resType = $data['resourceType'];
+        $resType = $data['resourceType'] ?? null;
         if ($resType == 'MedicationDispense') {
             return [
                 'status' => true,
@@ -30,7 +30,7 @@ class MedicationDispense
                 ]
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'MedicationDispense');
     }
 
     public static function history($response)

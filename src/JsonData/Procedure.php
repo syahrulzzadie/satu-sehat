@@ -2,6 +2,7 @@
 
 namespace syahrulzzadie\SatuSehat\JsonData;
 
+use syahrulzzadie\SatuSehat\Utilitys\Fhir;
 use syahrulzzadie\SatuSehat\Utilitys\DateTimeFormat;
 
 class Procedure
@@ -31,11 +32,11 @@ class Procedure
                 ]
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number,
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Tindakan pasien ".$encounter->patient->name." pada ".$encounter->period_start
             ],
             "performedPeriod"=> [
@@ -45,7 +46,7 @@ class Procedure
             "performer"=> [
                 [
                     "actor"=> [
-                        "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                        "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                         "display"=> $encounter->practitioner->name
                     ]
                 ]
@@ -79,11 +80,11 @@ class Procedure
                 ]
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number,
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Tindakan pasien ".$encounter->patient->name." pada ".$encounter->period_start
             ],
             "performedPeriod"=> [
@@ -93,7 +94,7 @@ class Procedure
             "performer"=> [
                 [
                     "actor"=> [
-                        "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                        "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                         "display"=> $encounter->practitioner->name
                     ]
                 ]

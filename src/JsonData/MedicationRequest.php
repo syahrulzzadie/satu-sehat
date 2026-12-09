@@ -2,6 +2,7 @@
 
 namespace syahrulzzadie\SatuSehat\JsonData;
 
+use syahrulzzadie\SatuSehat\Utilitys\Fhir;
 use syahrulzzadie\SatuSehat\Utilitys\DateTimeFormat;
 use syahrulzzadie\SatuSehat\Utilitys\Enviroment;
 
@@ -35,19 +36,19 @@ class MedicationRequest
             ],
             "priority"=> "routine",
             "medicationReference"=> [
-                "reference"=> "Medication/".$medication->ihs_number,
+                "reference"=> Fhir::ref('Medication', $medication->ihs_number),
                 "display"=> $medication->name
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number)
             ],
             "authoredOn"=> DateTimeFormat::parse($encounter->period_start),
             "requester"=> [
-                "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                 "display"=> $encounter->practitioner->name
             ],
             "dosageInstruction"=> [
@@ -102,7 +103,7 @@ class MedicationRequest
                     "code"=> "d"
                 ],
                 "performer"=> [
-                    "reference"=> "Organization/".$organizationId
+                    "reference"=> Fhir::ref('Organization', $organizationId)
                 ]
             ]
         ];
@@ -137,19 +138,19 @@ class MedicationRequest
             ],
             "priority"=> "routine",
             "medicationReference"=> [
-                "reference"=> "Medication/".$medication->ihs_number,
+                "reference"=> Fhir::ref('Medication', $medication->ihs_number),
                 "display"=> $medication->name
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number)
             ],
             "authoredOn"=> DateTimeFormat::parse($encounter->period_start),
             "requester"=> [
-                "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                 "display"=> $encounter->practitioner->name
             ],
             "dosageInstruction"=> [
@@ -204,7 +205,7 @@ class MedicationRequest
                     "code"=> "d"
                 ],
                 "performer"=> [
-                    "reference"=> "Organization/".$organizationId
+                    "reference"=> Fhir::ref('Organization', $organizationId)
                 ]
             ]
         ];

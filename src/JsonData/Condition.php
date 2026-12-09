@@ -2,6 +2,7 @@
 
 namespace syahrulzzadie\SatuSehat\JsonData;
 
+use syahrulzzadie\SatuSehat\Utilitys\Fhir;
 use syahrulzzadie\SatuSehat\Utilitys\DateTimeFormat;
 use syahrulzzadie\SatuSehat\Utilitys\StrHelper;
 
@@ -41,11 +42,11 @@ class Condition
                 ]
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number,
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Kunjungan pasien pada ".StrHelper::dateTimeId($encounter->period_start)
             ],
             "onsetDateTime"=> DateTimeFormat::parse($encounter->period_start),
@@ -88,11 +89,11 @@ class Condition
                 ]
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number,
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Kunjungan pasien pada ".StrHelper::dateTimeId($encounter->period_start)
             ],
             "onsetDateTime"=> DateTimeFormat::parse($encounter->period_start),

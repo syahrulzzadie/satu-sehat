@@ -2,6 +2,7 @@
 
 namespace syahrulzzadie\SatuSehat\JsonData;
 
+use syahrulzzadie\SatuSehat\Utilitys\Fhir;
 use syahrulzzadie\SatuSehat\Utilitys\DateTimeFormat;
 use syahrulzzadie\SatuSehat\Utilitys\Enviroment;
 
@@ -17,7 +18,7 @@ class Specimen
                     "system"=> "http://sys-ids.kemkes.go.id/specimen/".$organizationId,
                     "value"=> $noSpecimen,
                     "assigner"=> [
-                        "reference"=> "Organization/".$organizationId
+                        "reference"=> Fhir::ref('Organization', $organizationId)
                     ]
                 ]
             ],
@@ -35,12 +36,12 @@ class Specimen
                 "collectedDateTime"=> DateTimeFormat::parse($collectedDateTime)
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "request"=> [
                 [
-                    "reference"=> "ServiceRequest/".$serviceRequestIhs
+                    "reference"=> Fhir::ref('ServiceRequest', $serviceRequestIhs)
                 ]
             ],
             "receivedTime"=> DateTimeFormat::parse($receivedDateTime ?? $collectedDateTime)

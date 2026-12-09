@@ -18,10 +18,16 @@ class Fhir
     const UCUM = 'http://unitsofmeasure.org';
     const KFA = 'http://sys-ids.kemkes.go.id/kfa';
 
+    /** "Patient/P001", atau "urn:uuid:..." apa adanya untuk resource yang dibuat di Bundle yang sama. */
+    public static function ref($resourceType, $id)
+    {
+        return strpos((string) $id, 'urn:uuid:') === 0 ? $id : $resourceType.'/'.$id;
+    }
+
     public static function reference($resourceType, $id, $display = null)
     {
         return self::clean([
-            'reference' => $resourceType.'/'.$id,
+            'reference' => self::ref($resourceType, $id),
             'display' => $display
         ]);
     }

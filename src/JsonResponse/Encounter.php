@@ -5,16 +5,42 @@ namespace syahrulzzadie\SatuSehat\JsonResponse;
 use ErrorException;
 use syahrulzzadie\SatuSehat\Utilitys\StrHelper;
 
-set_error_handler(function ($severity, $message, $file, $line) {
-    throw new ErrorException($message, 0, $severity, $file, $line);
-});
-
 class Encounter
 {
+    /**
+     * Field wajib yang hilang (undefined index) dijadikan ErrorException hanya selama parsing di kelas ini,
+     * bukan lewat set_error_handler global yang ikut mengubah penanganan error seluruh aplikasi.
+     */
+    private static function ketat(callable $fn)
+    {
+        set_error_handler(function ($severity, $message, $file, $line) {
+            throw new ErrorException($message, 0, $severity, $file, $line);
+        });
+        try {
+            return $fn();
+        } finally {
+            restore_error_handler();
+        }
+    }
+
     public static function convert($response)
     {
+        return self::ketat(function () use ($response) {
+            return self::convertData($response);
+        });
+    }
+
+    public static function history($response)
+    {
+        return self::ketat(function () use ($response) {
+            return self::historyData($response);
+        });
+    }
+
+    private static function convertData($response)
+    {
         $data = json_decode($response,true);
-        $resType = $data['resourceType'];
+        $resType = $data['resourceType'] ?? null;
         if ($resType == 'Encounter') {
             try {
                 return [
@@ -41,7 +67,7 @@ class Encounter
                 return ['status' => false, 'message' => $e->getMessage()];
             }
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'Encounter');
     }
 
     private static function getDiagnosis($res)
@@ -59,7 +85,7 @@ class Encounter
         return $data;
     }
 
-    public static function history($response)
+    private static function historyData($response)
     {
         $history = [];
         $data = json_decode($response,true);

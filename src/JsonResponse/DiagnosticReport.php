@@ -38,7 +38,7 @@ class DiagnosticReport
                 'data' => self::toData($data)
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'DiagnosticReport');
     }
 
     public static function history($response)

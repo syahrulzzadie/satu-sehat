@@ -7,7 +7,7 @@ class Organization
     public static function convert($response) : array
     {
         $data = json_decode($response,true);
-        $resType = $data['resourceType'];
+        $resType = $data['resourceType'] ?? null;
         if ($resType == 'Organization') {
             return [
                 'status' => true,
@@ -18,7 +18,7 @@ class Organization
                 ]
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'Organization');
     }
 
     public static function show($response) : array

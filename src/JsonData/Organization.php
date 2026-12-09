@@ -2,6 +2,7 @@
 
 namespace syahrulzzadie\SatuSehat\JsonData;
 
+use syahrulzzadie\SatuSehat\Utilitys\Fhir;
 use syahrulzzadie\SatuSehat\Utilitys\Enviroment;
 use syahrulzzadie\SatuSehat\Utilitys\StrHelper;
 
@@ -102,7 +103,7 @@ class Organization
                 ]
             ],
             "partOf"=> [
-                "reference"=> "Organization/".$organizationId,
+                "reference"=> Fhir::ref('Organization', $organizationId),
                 "display"=> $hospitalName
             ]
         ];
@@ -186,7 +187,7 @@ class Organization
                 ]
             ],
             "partOf"=> [
-                "reference"=> "Organization/".$organizationId,
+                "reference"=> Fhir::ref('Organization', $organizationId),
                 "display"=> $hospitalName
             ]
         ];

@@ -9,7 +9,7 @@ class ServiceRequest
     public static function convert($response)
     {
         $data = json_decode($response,true);
-        $resType = $data['resourceType'];
+        $resType = $data['resourceType'] ?? null;
         if ($resType == 'ServiceRequest') {
             return [
                 'status' => true,
@@ -30,13 +30,13 @@ class ServiceRequest
                 ]
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'ServiceRequest');
     }
 
     public static function convertRadiologi($response)
     {
         $data = json_decode($response,true);
-        $resType = $data['resourceType'];
+        $resType = $data['resourceType'] ?? null;
         if ($resType == 'ServiceRequest') {
             return [
                 'status' => true,
@@ -58,7 +58,7 @@ class ServiceRequest
                 ]
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'ServiceRequest');
     }
 
     public static function history($response)

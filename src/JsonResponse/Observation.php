@@ -9,7 +9,7 @@ class Observation
     public static function convert($response)
     {
         $data = json_decode($response,true);
-        $resType = $data['resourceType'];
+        $resType = $data['resourceType'] ?? null;
         if ($resType == 'Observation') {
             return [
                 'status' => true,
@@ -29,7 +29,7 @@ class Observation
                 ]
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'Observation');
     }
 
     /**
@@ -60,7 +60,7 @@ class Observation
                 ]
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'Observation');
     }
 
     public static function history($response)

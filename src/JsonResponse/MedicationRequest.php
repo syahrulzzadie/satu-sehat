@@ -9,7 +9,7 @@ class MedicationRequest
     public static function convert($response)
     {
         $data = json_decode($response, true);
-        $resType = $data['resourceType'];
+        $resType = $data['resourceType'] ?? null;
         if ($resType == 'MedicationRequest') {
             return [
                 'status' => true,
@@ -26,7 +26,7 @@ class MedicationRequest
                 ]
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'MedicationRequest');
     }
 
     public static function history($response)

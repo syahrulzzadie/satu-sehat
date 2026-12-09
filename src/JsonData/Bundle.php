@@ -41,8 +41,15 @@ class Bundle
                 $entry = ['resource' => $entry];
             }
             $resourceType = $entry['resource']['resourceType'];
+            $fullUrl = $entry['fullUrl'] ?? 'urn:uuid:'.self::uuid();
+            if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $fullUrl)) {
+                $fullUrl = 'urn:uuid:'.$fullUrl; // uuid polos dari Bundle::uuid()
+            }
+            if (($entry['request']['method'] ?? 'POST') == 'POST') {
+                unset($entry['resource']['id']); // resource baru (POST) tidak boleh membawa id; PUT tetap memakai id
+            }
             $items[] = [
-                'fullUrl' => $entry['fullUrl'] ?? 'urn:uuid:'.self::uuid(),
+                'fullUrl' => $fullUrl,
                 'resource' => $entry['resource'],
                 'request' => $entry['request'] ?? [
                     'method' => 'POST',

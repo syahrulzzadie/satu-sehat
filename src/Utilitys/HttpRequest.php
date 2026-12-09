@@ -2,6 +2,7 @@
 
 namespace syahrulzzadie\SatuSehat\Utilitys;
 
+use Illuminate\Support\Facades\Cache;
 use syahrulzzadie\SatuSehat\JsonResponse as jsonResponse;
 
 class HttpRequest
@@ -17,6 +18,26 @@ class HttpRequest
 
     /** fn(string $url, string $body, array $hasil): void, dipanggil setelah POST (hasil berisi status, response / message, http_code). */
     public static $setelahPost = null;
+
+    /**
+     * Penjaga duplikat bawaan untuk POST resource FHIR: body yang sama (urn:uuid Bundle diabaikan) yang berhasil
+     * tersimpan dalam N detik terakhir tidak dikirim ulang, respons sebelumnya yang dikembalikan ('duplikat' => true).
+     * Kiriman identik yang masih berjalan (klik dua kali / dua worker) langsung ditolak. 0 = nonaktif.
+     */
+    public static $jedaDuplikat = 600;
+
+    /** Masa berlaku kunci "sedang dikirim": lebih lama dari kasus terburuk send() (30 dtk x 3 percobaan + jeda 429). */
+    const KUNCI_KIRIM_DETIK = 120;
+
+    /**
+     * Field yang diisi builder dengan jam saat ini (DateTimeFormat::now): diabaikan saat membandingkan kiriman,
+     * agar klik ulang beberapa detik kemudian tetap dikenali sebagai data yang sama.
+     */
+    const FIELD_WAKTU_KIRIM = [
+        'MedicationDispense' => [['whenPrepared'], ['whenHandedOver']],
+        'Composition' => [['date']],
+        'MedicationRequest' => [['dispenseRequest', 'validityPeriod', 'start']]
+    ];
 
     private static function handle()
     {
@@ -70,8 +91,21 @@ class HttpRequest
             ], $headers));
             $response = curl_exec($ch);
             if (curl_errno($ch)) {
-                $message = curl_error($ch);
+                $errno = curl_errno($ch);
+                $timeout = $errno == CURLE_OPERATION_TIMEDOUT;
+                $sebab = [
+                    CURLE_COULDNT_RESOLVE_HOST => 'Alamat server Satu Sehat tidak ditemukan. Periksa koneksi internet / DNS server.',
+                    CURLE_COULDNT_CONNECT => 'Tidak bisa terhubung ke server Satu Sehat. Periksa koneksi internet, firewall, atau proxy.',
+                    CURLE_OPERATION_TIMEDOUT => 'Satu Sehat tidak merespons dalam 30 detik (koneksi lambat atau server sibuk).',
+                    CURLE_SSL_CONNECT_ERROR => 'Gagal membuat koneksi aman (SSL). Periksa jam server dan sertifikat CA.',
+                    60 => 'Sertifikat SSL Satu Sehat tidak bisa diverifikasi. Perbarui CA bundle (cacert.pem) di PHP.'
+                ];
+                $message = ($sebab[$errno] ?? 'Gagal terhubung ke Satu Sehat.').' (teknis: '.curl_error($ch).')';
                 self::tutup(); // koneksi bermasalah: request berikutnya membuka koneksi baru
+                if ($timeout && $method != 'GET') {
+                    // data mungkin sudah tersimpan walau respons tidak diterima
+                    $message .= '. Data mungkin sudah tersimpan, cek di Satu Sehat sebelum mengirim ulang.';
+                }
                 return [
                     'status' => false,
                     'message' => $message
@@ -87,14 +121,87 @@ class HttpRequest
                 sleep(2);
                 return self::send($method, $url, $body, $contentType, $retry, $headers, false);
             }
+            if ($httpCode >= 400 && $contentType != 'text/plain' && !is_array(json_decode($response, true))) {
+                // respons error tanpa JSON (halaman HTML gateway): jelaskan dari kode HTTP; KYC (text/plain terenkripsi) dibiarkan
+                return ['status' => false, 'http_code' => $httpCode, 'message' => self::pesanHttp($httpCode, $method)];
+            }
             return [
                 'status' => true,
                 'response' => $response,
                 'http_code' => $httpCode
             ];
-        } catch (\Exception $e) {
-            return ['status' => false, 'message' => $e->getMessage()];
+        } catch (\Throwable $e) {
+            return ['status' => false, 'message' => 'Gagal mengirim ke Satu Sehat: '.$e->getMessage()];
         }
+    }
+
+    private static function pesanHttp($code, $method)
+    {
+        if ($code == 401 || $code == 403) {
+            return 'Akses ke Satu Sehat ditolak (HTTP '.$code.'). Periksa Client ID / Secret dan ID organisasi di pengaturan .env.';
+        }
+        if ($code == 404) {
+            return 'Alamat atau data tidak ditemukan di Satu Sehat (HTTP 404).';
+        }
+        if ($code == 429) {
+            return 'Terlalu banyak pengiriman ke Satu Sehat dalam waktu singkat (HTTP 429). Coba lagi beberapa saat.';
+        }
+        if ($code >= 500) {
+            return 'Server Satu Sehat sedang gangguan (HTTP '.$code.'). Coba lagi nanti.'
+                .($method != 'GET' ? ' Data mungkin sudah tersimpan, cek di Satu Sehat sebelum mengirim ulang.' : '');
+        }
+        return 'Permintaan ditolak Satu Sehat (HTTP '.$code.').';
+    }
+
+    /**
+     * Lepas penjaga duplikat untuk resource yang sudah dibatalkan (entered-in-error),
+     * supaya data yang sama boleh dikirim ulang sebagai data baru.
+     */
+    public static function lupakanDuplikat($resourceType, $id)
+    {
+        $ref = 'satusehat_post_ref_'.md5(Enviroment::clientId().'|'.$resourceType.'/'.$id);
+        $kunci = Cache::get($ref);
+        if ($kunci) {
+            Cache::forget($kunci);
+        }
+        Cache::forget($ref);
+    }
+
+    /** Kunci cache penjaga duplikat, null bila penjaga tidak berlaku untuk URL ini. */
+    private static function kunciDuplikat($url, $formData)
+    {
+        if (self::$jedaDuplikat <= 0 || strpos($url, Constant::$baseUrl) !== 0 || !is_array($formData)) {
+            return null; // hanya POST data FHIR; pencarian/SSRME/KFA lewat POST tidak ditahan
+        }
+        if (($formData['resourceType'] ?? null) == 'Bundle') {
+            foreach ($formData['entry'] ?? [] as $i => $entry) {
+                if (isset($entry['resource'])) {
+                    $formData['entry'][$i]['resource'] = self::tanpaWaktuKirim($entry['resource']);
+                }
+            }
+        } else {
+            $formData = self::tanpaWaktuKirim($formData);
+        }
+        $body = preg_replace('/urn:uuid:[0-9a-fA-F-]{36}/', 'urn:uuid', json_encode($formData));
+        return 'satusehat_post_'.md5(Enviroment::clientId().'|'.$url.'|'.$body);
+    }
+
+    private static function tanpaWaktuKirim(array $resource)
+    {
+        foreach (self::FIELD_WAKTU_KIRIM[$resource['resourceType'] ?? ''] ?? [] as $path) {
+            $node = &$resource;
+            $last = array_pop($path);
+            foreach ($path as $key) {
+                if (!isset($node[$key]) || !is_array($node[$key])) {
+                    unset($node);
+                    continue 2;
+                }
+                $node = &$node[$key];
+            }
+            unset($node[$last]);
+            unset($node);
+        }
+        return $resource;
     }
 
     public static function get($url)
@@ -115,7 +222,33 @@ class HttpRequest
                 return ['status' => true, 'response' => $tersimpan, 'http_code' => 200, 'dari_penjaga' => true];
             }
         }
-        $hasil = self::send('POST', $url, $body, 'application/json');
+        $kunci = self::kunciDuplikat($url, $formData);
+        if ($kunci) {
+            $tersimpan = Cache::get($kunci);
+            if ($tersimpan !== null) {
+                return ['status' => true, 'response' => $tersimpan, 'http_code' => 200, 'duplikat' => true];
+            }
+            if (!Cache::add($kunci.'_kirim', 1, self::KUNCI_KIRIM_DETIK)) {
+                return ['status' => false, 'duplikat' => true, 'message' => 'Data yang sama sedang dikirim ke Satu Sehat, tunggu hingga selesai.'];
+            }
+        }
+        try {
+            $hasil = self::send('POST', $url, $body, 'application/json');
+            // hasil disimpan SEBELUM kunci "sedang dikirim" dilepas, supaya tidak ada celah kirim ganda
+            if ($kunci && $hasil['status'] && $hasil['http_code'] >= 200 && $hasil['http_code'] < 300) {
+                Cache::put($kunci, $hasil['response'], self::$jedaDuplikat);
+                // Resource/id -> kunci, agar bisa dilepas saat data ditandai entered-in-error. Hanya untuk POST satu
+                // resource: kunci Bundle tidak dilepas, karena kirim ulang Bundle yang sama akan menggandakan semua entry lain.
+                $data = json_decode($hasil['response'], true);
+                if (isset($data['id'], $data['resourceType']) && $data['resourceType'] != 'Bundle') {
+                    Cache::put('satusehat_post_ref_'.md5(Enviroment::clientId().'|'.$data['resourceType'].'/'.$data['id']), $kunci, self::$jedaDuplikat);
+                }
+            }
+        } finally {
+            if ($kunci) {
+                Cache::forget($kunci.'_kirim');
+            }
+        }
         if (self::$setelahPost) {
             try {
                 (self::$setelahPost)($url, $body, $hasil);
@@ -151,11 +284,6 @@ class HttpRequest
     public static function patch($url,$operations)
     {
         return self::send('PATCH', $url, json_encode($operations), 'application/json-patch+json');
-    }
-
-    public static function delete($url)
-    {
-        return self::send('DELETE', $url, null, 'application/json');
     }
 
     public static function poolGet($urls = [])

@@ -22,7 +22,7 @@ class Composition
     public static function convert($response)
     {
         $data = json_decode($response, true);
-        $resType = $data['resourceType'];
+        $resType = $data['resourceType'] ?? null;
         if ($resType == 'Composition') {
             return [
                 'status' => true,
@@ -38,7 +38,7 @@ class Composition
                 ]
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'Composition');
     }
 
     public static function history($response)

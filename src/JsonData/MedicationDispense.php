@@ -2,6 +2,7 @@
 
 namespace syahrulzzadie\SatuSehat\JsonData;
 
+use syahrulzzadie\SatuSehat\Utilitys\Fhir;
 use syahrulzzadie\SatuSehat\Utilitys\DateTimeFormat;
 use syahrulzzadie\SatuSehat\Utilitys\Enviroment;
 
@@ -22,30 +23,30 @@ class MedicationDispense
             "status"=> "completed",
             "authorizingPrescription"=> [
                 [
-                    "reference"=> "MedicationRequest/".$medicationRequest->ihs_number
+                    "reference"=> Fhir::ref('MedicationRequest', $medicationRequest->ihs_number)
                 ]
             ],
             "medicationReference"=> [
-                "reference"=> "Medication/".$medicationRequest->medication->ihs_number,
+                "reference"=> Fhir::ref('Medication', $medicationRequest->medication->ihs_number),
                 "display"=> $medicationRequest->medication->name
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "context"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number)
             ],
             "performer"=> [
                 [
                     "actor"=> [
-                        "reference"=> "Practitioner/".$practitioner->ihs_number,
+                        "reference"=> Fhir::ref('Practitioner', $practitioner->ihs_number),
                         "display"=> $practitioner->name
                     ]
                 ]
             ],
             "location"=> [
-                "reference"=> "Location/".$encounter->location->ihs_number,
+                "reference"=> Fhir::ref('Location', $encounter->location->ihs_number),
                 "display"=> $encounter->location->name
             ],
             "whenPrepared"=> DateTimeFormat::now(),
@@ -69,30 +70,30 @@ class MedicationDispense
             "status"=> "completed",
             "authorizingPrescription"=> [
                 [
-                    "reference"=> "MedicationRequest/".$medicationRequest->ihs_number
+                    "reference"=> Fhir::ref('MedicationRequest', $medicationRequest->ihs_number)
                 ]
             ],
             "medicationReference"=> [
-                "reference"=> "Medication/".$medicationRequest->medication->ihs_number,
+                "reference"=> Fhir::ref('Medication', $medicationRequest->medication->ihs_number),
                 "display"=> $medicationRequest->medication->name
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "context"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number)
             ],
             "performer"=> [
                 [
                     "actor"=> [
-                        "reference"=> "Practitioner/".$practitioner->ihs_number,
+                        "reference"=> Fhir::ref('Practitioner', $practitioner->ihs_number),
                         "display"=> $practitioner->name
                     ]
                 ]
             ],
             "location"=> [
-                "reference"=> "Location/".$encounter->location->ihs_number,
+                "reference"=> Fhir::ref('Location', $encounter->location->ihs_number),
                 "display"=> $encounter->location->name
             ],
             "whenPrepared"=> DateTimeFormat::now(),

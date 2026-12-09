@@ -9,7 +9,7 @@ class Condition
     public static function convert($response)
     {
         $data = json_decode($response,true);
-        $resType = $data['resourceType'];
+        $resType = $data['resourceType'] ?? null;
         if ($resType == 'Condition') {
             return [
                 'status' => true,
@@ -24,7 +24,7 @@ class Condition
                 ]
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'Condition');
     }
 
     public static function history($response)

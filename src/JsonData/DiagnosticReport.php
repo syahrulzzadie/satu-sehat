@@ -2,6 +2,7 @@
 
 namespace syahrulzzadie\SatuSehat\JsonData;
 
+use syahrulzzadie\SatuSehat\Utilitys\Fhir;
 use syahrulzzadie\SatuSehat\Utilitys\DateTimeFormat;
 use syahrulzzadie\SatuSehat\Utilitys\Enviroment;
 
@@ -29,12 +30,12 @@ class DiagnosticReport
         if (!empty($specimenIhs)) {
             $formData["specimen"] = [
                 [
-                    "reference"=> "Specimen/".$specimenIhs
+                    "reference"=> Fhir::ref('Specimen', $specimenIhs)
                 ]
             ];
         }
         $formData["performer"][] = [
-            "reference"=> "Organization/".$organizationId
+            "reference"=> Fhir::ref('Organization', $organizationId)
         ];
         return $formData;
     }
@@ -61,12 +62,12 @@ class DiagnosticReport
         if (!empty($imagingStudyIhs)) {
             $formData["imagingStudy"] = [
                 [
-                    "reference"=> "ImagingStudy/".$imagingStudyIhs
+                    "reference"=> Fhir::ref('ImagingStudy', $imagingStudyIhs)
                 ]
             ];
         }
         $formData["performer"][] = [
-            "reference"=> "Organization/".$organizationId
+            "reference"=> Fhir::ref('Organization', $organizationId)
         ];
         return $formData;
     }
@@ -106,23 +107,23 @@ class DiagnosticReport
                 ]
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number)
             ],
             "effectiveDateTime"=> DateTimeFormat::parse($effectiveDateTime),
             "issued"=> DateTimeFormat::parse($issuedDateTime ?? $effectiveDateTime),
             "performer"=> [
                 [
-                    "reference"=> "Practitioner/".$practitioner->ihs_number,
+                    "reference"=> Fhir::ref('Practitioner', $practitioner->ihs_number),
                     "display"=> $practitioner->name
                 ]
             ],
             "basedOn"=> [
                 [
-                    "reference"=> "ServiceRequest/".$serviceRequestIhs
+                    "reference"=> Fhir::ref('ServiceRequest', $serviceRequestIhs)
                 ]
             ],
             "conclusion"=> $conclusion
@@ -130,7 +131,7 @@ class DiagnosticReport
         if (!empty($observationIhs)) {
             $formData["result"] = [
                 [
-                    "reference"=> "Observation/".$observationIhs
+                    "reference"=> Fhir::ref('Observation', $observationIhs)
                 ]
             ];
         }

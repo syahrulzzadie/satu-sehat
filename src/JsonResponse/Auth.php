@@ -34,18 +34,19 @@ class Auth
                 'Content-Type: application/x-www-form-urlencoded'
             ]);
             $response = curl_exec($ch);
-            if (curl_errno($ch)) {
+            $curlError = curl_errno($ch) ? curl_error($ch) : null;
+            curl_close($ch);
+            if ($curlError !== null) {
                 return [
                     'status' => false,
-                    'message' => curl_error($ch)
+                    'message' => 'Gagal terhubung ke server token Satu Sehat: '.$curlError
                 ];
             }
-            curl_close($ch);
             $data = json_decode($response,true);
             if (empty($data['access_token'])) {
                 return [
                     'status' => false,
-                    'message' => $data['issue'][0]['details']['text'] ?? ($data['error_description'] ?? 'Gagal mendapatkan token Satu Sehat!')
+                    'message' => Error::message($data)
                 ];
             }
             return [

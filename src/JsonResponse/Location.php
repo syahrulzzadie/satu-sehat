@@ -7,7 +7,7 @@ class Location
     public static function convert($response) : array
     {
         $data = json_decode($response,true);
-        $resType = $data['resourceType'];
+        $resType = $data['resourceType'] ?? null;
         if ($resType == 'Location') {
             return [
                 'status' => true,
@@ -18,7 +18,7 @@ class Location
                 ]
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'Location');
     }
 
     public static function show($response) : array

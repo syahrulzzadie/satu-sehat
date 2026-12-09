@@ -22,7 +22,7 @@ class Patient
                         ]
                     ];
                 }
-                return Error::checkOperationOutcome($resType,$data);
+                return Error::checkOperationOutcome($resType,$data,'Patient');
             }
             return [
                 'status' => false,

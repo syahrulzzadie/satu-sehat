@@ -21,7 +21,7 @@ Library Satu Sehat for PHP Laravel v8+
 * DiagnosticReport (Laboratorium & Radiologi)
 * SSRME (SHLink)
 * Semua resource di Postman **SATUSEHAT PUBLIC** (51 resource FHIR, lihat [Mengikuti Postman SATUSEHAT PUBLIC](#mengikuti-postman-satusehat-public))
-* Bundle transaction, JSON Patch, Master Data Wilayah/Sarana, KFA (harga JKN & Alkes v3), KPTL, Status Data Kelahiran
+* Bundle transaction, JSON Patch, Master Data Wilayah/Sarana, KFA (harga JKN & Alkes v3), KPTL, Status Data Kelahiran, UPD (produk darah)
 
 # Resource Wajib Satu Sehat (Penilaian Kelengkapan & Konsistensi)
 | No | Resource | Method |
@@ -85,7 +85,7 @@ SS::createEpisodeOfCare($encounter, [...]);
 SS::updateGoal($ihsGoal, $encounter, [...]);
 ```
 
-Resource yang didukung builder: Account, AllergyIntolerance, BillingStatus, CarePlan, ChargeItem, ChargeItemResponse,
+Resource yang didukung builder: Account, AllergyIntolerance, BillingStatus, BiologicallyDerivedProduct, CarePlan, ChargeItem, ChargeItemResponse,
 Claim, ClaimResponse, ClinicalImpression, Communication, CommunicationRequest, Composition, Condition, Consent, Coverage,
 CoverageEligibilityRequest, CoverageEligibilityResponse, Device, DeviceDispense, DeviceRequest, DeviceUseStatement,
 DiagnosticReport, DocumentReference, EpisodeOfCare, FamilyMemberHistory, Goal, Immunization, Invoice, Location,
@@ -99,9 +99,47 @@ RelatedPerson, RiskAssessment, ServiceRequest, Specimen, SupplyDelivery, SupplyR
 | `createResource($type, $body)` | `POST {{base_url}}/{Resource}` |
 | `updateResource($type, $id, $body)` | `PUT {{base_url}}/{Resource}/:id` |
 | `patchResource($type, $id, $operations)` | `PATCH {{base_url}}/{Resource}/:id` (JSON Patch) |
+| `enteredInError($type, $id, $alasan)` | Hapus/batalkan data salah input (lihat bagian *Membatalkan data salah input*) |
 | `getResource($type, $id)` | `GET {{base_url}}/{Resource}/:id` |
 | `searchResource($type, $params)` | `GET {{base_url}}/{Resource}?...` (termasuk hasil `_include`) |
-| `sendBundle($entries)` | `POST {{base_url}}` Bundle transaction (`JsonData\Bundle::uuid()` / `Bundle::reference()` untuk urn:uuid) |
+| `sendBundle($entries)` | `POST {{base_url}}` Bundle transaction (lihat bagian *Bundle*) |
+
+## Bundle (kirim satu kunjungan sekaligus)
+Semua data satu kunjungan bisa dikirim dalam satu request `sendBundle` (Bundle `transaction`, semua entry `POST`, kecuali Anda isi `request` sendiri mis. `PUT`).
+Resource yang saling merujuk di Bundle yang sama memakai `urn:uuid`: isi `ihs_number` dengan `'urn:uuid:'.$uuid` dan builder otomatis membuat referensinya.
+
+```php
+use syahrulzzadie\SatuSehat\JsonData\Bundle;
+use syahrulzzadie\SatuSehat\JsonData\Encounter;
+use syahrulzzadie\SatuSehat\JsonData\Resource;
+
+$uEnc = Bundle::uuid(); $uCond = Bundle::uuid();
+$encounter->ihs_number = 'urn:uuid:'.$uEnc;           // dipakai builder resource lain
+$hasil = SS::sendBundle([
+    ['fullUrl' => $uEnc, 'resource' => Encounter::formData([... 'ihs_number' => 'urn:uuid:'.$uEnc,
+        'diagnosis' => [['ihs_number' => 'urn:uuid:'.$uCond, 'code_name' => 'Hipertensi', 'rank' => 1, 'use' => 'DD']]])],
+    ['fullUrl' => $uCond, 'resource' => Resource::formData('Condition', $encounter, [...], $dokter)],
+    Resource::formData('Observation', $encounter, [...], $dokter),   // fullUrl dibuat otomatis
+]);
+// $hasil['data']['entry'][i] = ['fullUrl' => 'urn:uuid:...', 'resource_type' => 'Condition', 'ihs_number' => 'id Satu Sehat', ...]
+```
+
+Bundle yang dicontohkan Postman SATUSEHAT (semua bisa dikirim lewat `sendBundle`):
+
+| Collection | Bundle | Isi |
+|------------|--------|-----|
+| 01 Rawat Jalan, 03 IGD, 24 Gigi | Kunjungan lengkap | Encounter, Condition, Observation, Procedure, AllergyIntolerance, CarePlan, ServiceRequest, Specimen, DiagnosticReport, Medication, MedicationRequest, MedicationDispense, QuestionnaireResponse, ClinicalImpression |
+| 02 Rawat Inap | Pelayanan rawat inap | + FamilyMemberHistory, MedicationStatement, Goal, RiskAssessment, MedicationAdministration, NutritionOrder, Composition |
+| 04 Farmasi | Peresepan / Dispensing eResep | Encounter, Condition, Observation, MedicationRequest, DocumentReference / MedicationDispense |
+| 06 ANC, 07 INC (ibu/bayi), 08 PNC, 09 Neonatus | Kunjungan KIA | Encounter, Condition, EpisodeOfCare, Procedure, Observation, Immunization, ... |
+| 10 SHK, 34 TB | Rujukan spesimen / radiologi, tahapan kasus TB | Encounter, Condition, ServiceRequest, Specimen, Observation, DiagnosticReport, EpisodeOfCare, ... |
+| 11 Kematian Maternal | Pelaporan kematian ibu / anak | Composition, Observation, QuestionnaireResponse, Condition, Encounter |
+| 13 Imunisasi, 18 Covid-19 | Imunisasi | Encounter, Condition, Observation, Immunization, Procedure, QuestionnaireResponse |
+| 14 Gizi, 15 Tumbuh Kembang, 16 PKPR (UKS/Posyandu) | Kunjungan program | Encounter, Observation, Condition, QuestionnaireResponse, NutritionOrder, ... |
+| 21 Jantung, 22 Stroke, 23 Uronefrologi | Kunjungan registri (FKTP/FKTL, RJ/RI/IGD) | Encounter, Condition, Observation, Procedure, CarePlan, ServiceRequest, ... |
+| 30 Rujukan | ServiceRequest + CarePlan, Task + CarePlan | ServiceRequest, CarePlan, Task |
+| 49 Data Kelahiran | Data kelahiran | Encounter, EpisodeOfCare, Observation, RelatedPerson, DocumentReference |
+| 51 TTE | Provenance & Task | Provenance, Task |
 
 ## Encounter
 | Alur | Method |
@@ -134,11 +172,12 @@ SS::saveEncounter([
 |------------|---------------|
 | 01 Rawat Jalan | Encounter di atas, builder resource, `searchImagingStudyByAcsn`, `patchResource('ClinicalImpression', ...)` |
 | 02 Rawat Inap / 03 IGD | `saveEncounter`, `createLocationData` (bangsal/ruang/bed), `updateBedStatus($bed, 'O'/'U', $pathSudahAda)`, `createPatient` (NIK / `nik-ibu` bayi baru lahir) |
-| 04 Farmasi | `createDocumentReference`, `searchResepNasional`, `searchMedicationRequestByResepNasional` |
+| 04 Farmasi | `createDocumentReference`, `searchResepNasional`, `searchMedicationRequestByResepNasional`; Data Kebutuhan & Stok Obat: `createObservation` dengan `effectivePeriod` + `valueInteger` (default `effectiveDateTime` otomatis tidak dikirim) |
 | 06-24, 31-53 Use Case | builder resource + `createEpisodeOfCare`, `changeEpisodeOfCareStatus($id, 'active'/'finished', $waktu)`, `createImmunization`, `createRelatedPerson`, `createVisionPrescription` |
 | 25-26 Modul Klaim | `createAccount`, `createChargeItem`, `createCoverage`, `createCoverageEligibilityRequest`, `createClaim`, `createInvoice`, `createPaymentNotice`, ... |
 | 30 Rujukan | `createTask`, `createClinicalResource('ServiceRequest', ...)` |
-| 49 Data Kelahiran | `getStatusDataKelahiran`, `deleteDataKelahiran` |
+| 49 Data Kelahiran | `getStatusDataKelahiran` |
+| 52 UPD (Unit Pelayanan Darah) | `createBiologicallyDerivedProduct`, `updateBiologicallyDerivedProduct` (distribusi/pemusnahan), `createSupplyRequest`, `createSupplyDelivery`, builder `Specimen`/`ServiceRequest`/`DiagnosticReport`/`Observation` |
 | 51 TTE | `createConsent`, `createProvenance`, `createTask` |
 | Master Data APIGEE | `getMasterWilayah('provinces', [...], 'v1')`, `getMasterSarana`, `getKfaPriceJkn`, `searchKfaAlkes` |
 | Master Data KPTL | `searchKptl($endpoint, $body)`; isi `Constant::$kptlUrl` dulu (host tidak tercantum di Postman publik) |
@@ -146,10 +185,95 @@ SS::saveEncounter([
 
 Tidak dicakup library: request `{{webhook_url}}` (contoh payload yang *diterima* server fasyankes), `{{privateHost}}` (DICOM Router lokal), SSRME memakai v2 `ssrme/v2/ntl` (collection "SATUSEHAT RME"): `createSsrmeLink` (shl) dan `createSsrmeConsentLink` (chl, bila shl menjawab `CONSENT_REQUIRED`); `ssrme/v1/hf/shl` lama sudah tidak aktif.
 
+## Pencegahan kirim ganda
+`POST` resource FHIR (create resource, `sendBundle`) dijaga otomatis lewat Laravel Cache:
+* Body yang sama (fullUrl `urn:uuid` Bundle dan jam kirim otomatis builder — `whenPrepared`/`whenHandedOver`, `Composition.date`,
+  `dispenseRequest.validityPeriod.start` — diabaikan) yang **berhasil** tersimpan dalam 10 menit terakhir tidak dikirim ulang;
+  respons pertama dikembalikan lagi dengan `'duplikat' => true` di hasil HTTP.
+* Kiriman identik yang masih berjalan (klik dua kali, dua worker queue) ditolak: `['status' => false, 'duplikat' => true, 'message' => 'Data yang sama sedang dikirim ...']`.
+* Kiriman yang gagal tidak dicatat, jadi bisa langsung dikirim ulang. Timeout pada POST/PUT diberi peringatan bahwa data mungkin sudah tersimpan.
+* Atur jeda: `HttpRequest::$jedaDuplikat = 600;` (detik, `0` = nonaktif). Butuh cache driver bersama (redis/database/file) agar berlaku lintas proses.
+* Setelah `enteredInError($type, $id)` berhasil, penjaga untuk resource tersebut dilepas, sehingga data perbaikan yang isinya sama boleh dikirim lagi.
+  Untuk resource yang dikirim lewat Bundle, penjaga Bundle **tidak** dilepas (kirim ulang Bundle yang sama akan menggandakan Encounter & entry lain);
+  kirim data perbaikannya sebagai resource tunggal atau Bundle baru yang hanya berisi entry pengganti.
+* Hook `HttpRequest::$sebelumPost` / `$setelahPost` tetap tersedia untuk pengecekan dari database SIM sendiri.
+
+## Membatalkan data salah input
+Satu Sehat tidak menyediakan DELETE untuk data klinis. Data yang salah input dibatalkan dengan status `entered-in-error`:
+```php
+SS::enteredInError('Observation', $ihsObservation, 'Salah pasien, seharusnya pasien lain');
+// ['status' => true, 'message' => 'Hasil pemeriksaan / observasi (Observation) dengan ID ... berhasil dibatalkan (entered-in-error).', 'data' => [...]]
+```
+* Data dicek dulu (GET): data yang tidak ada atau sudah dibatalkan mendapat pesan jelas, tanpa PATCH.
+* Condition & AllergyIntolerance memakai `verificationStatus`, Goal memakai `lifecycleStatus`, resource lain `status`.
+* `$alasan` (opsional) disimpan sebagai catatan `note` (ditambahkan, catatan lama tidak ditimpa) dengan waktu pembatalan.
+  Resource tanpa kolom `note` (mis. Encounter, Composition, DiagnosticReport, EpisodeOfCare, Klaim) tetap dibatalkan,
+  dan hasilnya berisi `'peringatan'` agar alasan disimpan di SIM.
+* Data master (Patient, Practitioner, Organization, Location, dll.) tidak bisa di-entered-in-error; pesan menjelaskan cara menonaktifkannya.
+* Penjaga kirim ganda untuk data tersebut dilepas (kecuali data dari Bundle, lihat *Pencegahan kirim ganda*), sehingga data perbaikan bisa langsung dikirim.
+* Jenis resource & ID divalidasi (huruf, angka, `-`, `.`; maks. 64 karakter) sebelum request, juga di `getResource`/`updateResource`/`patchResource`.
+
+## Pesan error
+Semua method mengembalikan error dalam bahasa Indonesia yang bisa dipahami petugas non-IT, ditambah rincian per bagian:
+```php
+[
+  'status'  => false,
+  'message' => 'Hasil pemeriksaan / observasi (Observation) gagal diproses: Pasien (subject) merujuk data yang tidak ditemukan di Satu Sehat. Pastikan ID / nomor IHS ...',
+  'detail'  => [[
+      'bagian'     => 'pasien (subject)',                       // bagian data yang bermasalah
+      'penjelasan' => 'Pasien (subject) merujuk data yang ...', // bahasa awam
+      'teknis'     => 'value: reference_not_found [Observation.subject]' // teks asli Satu Sehat untuk developer
+  ]]
+]
+```
+* Nama resource & field diterjemahkan (`JsonResponse\ErrorText`), termasuk arti khusus per resource (mis. `Condition.code` = kode diagnosis ICD-10, `Medication.code` = kode obat KFA).
+* Pesan Satu Sehat yang dikenali: field wajib kosong, teks kosong, sistem kode salah, data duplikat, pasien sudah terdaftar,
+  data Dukcapil tidak sesuai (alamat/RT/RW/jenis kelamin), NIK / NIK ibu tidak ditemukan, batas 60 hari pendaftaran bayi,
+  rujukan tidak ditemukan, format tanggal salah, kode tidak dikenal, aturan bisnis / hak akses, OPTOUT, token & Client ID, kuota.
+  Teks yang belum dikenali tetap ditampilkan apa adanya.
+* Gangguan koneksi (DNS, firewall, timeout, SSL) dan halaman error server (HTTP 401/403/404/429/5xx) dijelaskan beserta langkah yang perlu dilakukan;
+  untuk pengiriman data yang timeout / 5xx diberi peringatan bahwa data mungkin sudah tersimpan.
+
+## Tabel database (`database-core/satusehat_tables.sql`)
+MySQL / MariaDB, aman dijalankan berulang (`CREATE TABLE IF NOT EXISTS`):
+
+| Tabel | Kegunaan |
+|-------|----------|
+| `cache`, `cache_locks` | Wajib bila `CACHE_DRIVER=database`: token & penjaga kirim ganda berlaku lintas proses/worker |
+| `satusehat_kirim_log` | Log setiap POST (isi lewat `HttpRequest::$setelahPost`); bisa jadi penjaga kirim ganda permanen lewat `$sebelumPost` |
+| `satusehat_resource` | Peta data SIM -> ID Satu Sehat; `UNIQUE (sumber_tabel, sumber_id, resource_type)` menolak data SIM yang sama dikirim dua kali |
+| `satusehat_pembatalan` | Riwayat `enteredInError` + alasan (untuk resource yang tidak punya kolom catatan) |
+
+```php
+// AppServiceProvider::boot()
+use Illuminate\Support\Facades\DB;
+use syahrulzzadie\SatuSehat\Utilitys\HttpRequest;
+
+HttpRequest::$setelahPost = function ($url, $body, $hasil) {
+    $res = json_decode($hasil['response'] ?? '', true);
+    DB::table('satusehat_kirim_log')->insert([
+        'url' => $url, 'resource_type' => json_decode($body, true)['resourceType'] ?? null,
+        'body_hash' => md5($body), 'request_body' => $body,
+        'http_code' => $hasil['http_code'] ?? null,
+        'berhasil' => !empty($hasil['status']) && ($hasil['http_code'] ?? 0) < 300,
+        'ihs_number' => $res['id'] ?? null, 'pesan' => $hasil['message'] ?? null,
+        'response_body' => $hasil['response'] ?? null, 'petugas' => optional(auth()->user())->name,
+    ]);
+};
+// penjaga permanen: body persis sama yang pernah berhasil tidak dikirim lagi
+HttpRequest::$sebelumPost = function ($url, $body) {
+    return DB::table('satusehat_kirim_log')->where('body_hash', md5($body))->where('berhasil', 1)
+        ->value('response_body');
+};
+```
+Kiriman yang ditahan penjaga cache (10 menit) tidak memanggil `$setelahPost`, jadi tidak tercatat dua kali di log.
+
 ## Perubahan perilaku (mengikuti Postman)
 * `createEncounter` kini `statusHistory` = `[arrived]` saja (sebelumnya langsung berisi `finished`), `period.end` tidak dikirim, `location.period` ikut dikirim.
 * `updateEncounterCondition` mengirim riwayat `arrived -> in-progress -> finished` beserta `length` (menit).
 * `cancelEncounter` mengirim riwayat `arrived -> cancelled`.
 * `createCondition` menambah `onsetDateTime` & `recordedDate`.
 * `createProcedure` memakai kategori `http://terminology.kemkes.go.id|TK000028` (sebelumnya SNOMED 103693007).
+* `deleteDataKelahiran` dihapus (endpoint DELETE sudah tidak ada di Postman 49 Data Kelahiran).
+* Field pilihan tanggal (`effective[x]`, `occurrence[x]`, `performed[x]`) tidak diisi default bila `$data` sudah memakai varian lain (mis. `effectivePeriod`).
 * `createMedication` menambah `meta.profile`; `createMedicationDispense` menambah `whenPrepared` & `whenHandedOver`.

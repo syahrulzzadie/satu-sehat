@@ -2,6 +2,7 @@
 
 namespace syahrulzzadie\SatuSehat\JsonData;
 
+use syahrulzzadie\SatuSehat\Utilitys\Fhir;
 use syahrulzzadie\SatuSehat\Utilitys\DateTimeFormat;
 use syahrulzzadie\SatuSehat\Utilitys\Enviroment;
 
@@ -27,23 +28,23 @@ class Composition
                 ]
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number,
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Resume Medis Pasien ".$encounter->patient->name." pada ".$encounter->period_start
             ],
             "date"=> DateTimeFormat::now(),
             "author"=> [
                 [
-                    "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                    "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                     "display"=> $encounter->practitioner->name
                 ]
             ],
             "title"=> "Resume Medis Pasien",
             "custodian"=> [
-                "reference"=> "Organization/".$organizationId
+                "reference"=> Fhir::ref('Organization', $organizationId)
             ],
             "section"=> [
                 [
@@ -106,23 +107,23 @@ class Composition
                 ]
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number,
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Resume Medis pasien ".$encounter->patient->name." pada ".$encounter->period_start
             ],
             "date"=> DateTimeFormat::parse($encounter->period_start),
             "author"=> [
                 [
-                    "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                    "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                     "display"=> $encounter->practitioner->name
                 ]
             ],
             "title"=> "Resume Medis Pasien",
             "custodian"=> [
-                "reference"=> "Organization/".$organizationId
+                "reference"=> Fhir::ref('Organization', $organizationId)
             ],
             "section"=> [
                 [

@@ -2,6 +2,7 @@
 
 namespace syahrulzzadie\SatuSehat\JsonData;
 
+use syahrulzzadie\SatuSehat\Utilitys\Fhir;
 use syahrulzzadie\SatuSehat\Utilitys\Enviroment;
 use syahrulzzadie\SatuSehat\Utilitys\StrHelper;
 
@@ -91,7 +92,7 @@ class Location
                 "altitude"=> 0
             ],
             "managingOrganization"=> [
-                "reference"=> "Organization/".$organization->ihs_number,
+                "reference"=> Fhir::ref('Organization', $organization->ihs_number),
                 "display"=> $organization->name
             ]
         ];
@@ -182,7 +183,7 @@ class Location
                 "altitude"=> 0
             ],
             "managingOrganization"=> [
-                "reference"=> "Organization/".$organization->ihs_number,
+                "reference"=> Fhir::ref('Organization', $organization->ihs_number),
                 "display"=> $organization->name
             ]
         ];

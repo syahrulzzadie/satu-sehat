@@ -7,7 +7,7 @@ class Consent
     public static function convert($response)
     {
         $data = json_decode($response,true);
-        $resType = $data['resourceType'];
+        $resType = $data['resourceType'] ?? null;
         if ($resType == 'Consent') {
             $code = $data['policyRule']['coding'][0]['code'];
             return [
@@ -18,6 +18,6 @@ class Consent
                 ]
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'Consent');
     }
 }

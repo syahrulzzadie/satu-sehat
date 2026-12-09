@@ -20,6 +20,8 @@ use syahrulzzadie\SatuSehat\Utilitys\Url;
  * @method static array updateAllergyIntolerance($ihsNumber, $encounter, array $data, $practitioner = null)
  * @method static array createBillingStatus($encounter, array $data, $practitioner = null)
  * @method static array updateBillingStatus($ihsNumber, $encounter, array $data, $practitioner = null)
+ * @method static array createBiologicallyDerivedProduct($encounter, array $data, $practitioner = null)
+ * @method static array updateBiologicallyDerivedProduct($ihsNumber, $encounter, array $data, $practitioner = null)
  * @method static array createCarePlan($encounter, array $data, $practitioner = null)
  * @method static array updateCarePlan($ihsNumber, $encounter, array $data, $practitioner = null)
  * @method static array createChargeItem($encounter, array $data, $practitioner = null)
@@ -853,8 +855,26 @@ class SatuSehatCore
         return jsonResponse\Error::http($http);
     }
 
+    /**
+     * Jenis resource & ID masuk ke path URL: tolak "/", "..", "?" dsb. agar tidak mengenai resource lain
+     * (curl menormalkan "a/../b"). Pola ID mengikuti FHIR: huruf, angka, "-", "." maks. 64 karakter.
+     */
+    private static function cekId($resourceType, $ihsNumber)
+    {
+        if (!preg_match('/^[A-Z][A-Za-z]+$/', (string) $resourceType) || !preg_match('/^[A-Za-z0-9\-.]{1,64}$/', (string) $ihsNumber)) {
+            return [
+                'status' => false,
+                'message' => 'Jenis data atau ID tidak valid: "'.$resourceType.'/'.$ihsNumber.'". ID Satu Sehat hanya berisi huruf, angka, "-" dan "." (maksimal 64 karakter).'
+            ];
+        }
+        return null;
+    }
+
     public static function updateResource($resourceType, $ihsNumber, array $formData)
     {
+        if ($error = self::cekId($resourceType, $ihsNumber)) {
+            return $error;
+        }
         $formData['resourceType'] = $formData['resourceType'] ?? $resourceType;
         $formData['id'] = $ihsNumber;
         $http = HttpRequest::put(Url::fhirUrl($resourceType.'/'.$ihsNumber),$formData);
@@ -869,6 +889,9 @@ class SatuSehatCore
      */
     public static function patchResource($resourceType, $ihsNumber, array $operations)
     {
+        if ($error = self::cekId($resourceType, $ihsNumber)) {
+            return $error;
+        }
         $http = HttpRequest::patch(Url::fhirUrl($resourceType.'/'.$ihsNumber),$operations);
         if ($http['status']) {
             return jsonResponse\Fhir::convert($http['response'],$resourceType);
@@ -876,8 +899,94 @@ class SatuSehatCore
         return jsonResponse\Error::http($http);
     }
 
+    /**
+     * "Hapus" data yang salah input. Satu Sehat tidak menyediakan DELETE untuk data klinis; data dibatalkan dengan
+     * status entered-in-error (Postman 00 FHIR Resource > ClinicalImpression/ServiceRequest/Immunization - PATCH).
+     * Condition & AllergyIntolerance memakai verificationStatus, Goal memakai lifecycleStatus.
+     * $alasan disimpan sebagai catatan (note) bila resource punya kolom note; selain itu dikembalikan sebagai 'peringatan'.
+     * Penjaga kirim ganda untuk resource ini ikut dilepas, sehingga data perbaikan bisa langsung dikirim.
+     */
+    public static function enteredInError($resourceType, $ihsNumber, $alasan = null)
+    {
+        if ($error = self::cekId($resourceType, $ihsNumber)) {
+            return $error;
+        }
+        $nama = jsonResponse\ErrorText::resource($resourceType);
+        $tanpaStatus = [
+            'Patient' => 'data pasien dikelola Dukcapil / Satu Sehat dan tidak bisa dihapus fasyankes',
+            'Practitioner' => 'data tenaga kesehatan dikelola SISDMK',
+            'PractitionerRole' => 'data tenaga kesehatan dikelola SISDMK',
+            'Organization' => 'nonaktifkan dengan updateResource, isi "active": false',
+            'Location' => 'nonaktifkan dengan updateResource, isi "status": "inactive"',
+            'HealthcareService' => 'nonaktifkan dengan updateResource, isi "active": false',
+            'RelatedPerson' => 'nonaktifkan dengan updateResource, isi "active": false',
+            'BiologicallyDerivedProduct' => 'ubah status menjadi "unavailable" dengan updateResource',
+            'Provenance' => 'tanda tangan elektronik tidak memiliki status'
+        ];
+        if (isset($tanpaStatus[$resourceType])) {
+            return ['status' => false, 'message' => $nama.' tidak bisa dibatalkan (entered-in-error): '.$tanpaStatus[$resourceType].'.'];
+        }
+        $lama = self::getResource($resourceType, $ihsNumber);
+        if (!$lama['status']) {
+            $sebab = !empty($lama['detail']) ? implode(' ', array_unique(array_column($lama['detail'], 'penjelasan'))) : $lama['message'];
+            $lama['message'] = 'Pembatalan '.$nama.' dengan ID '.$ihsNumber.' gagal: '.$sebab;
+            return $lama;
+        }
+        $resource = $lama['data']['resource'];
+        $verifikasi = [
+            'Condition' => 'http://terminology.hl7.org/CodeSystem/condition-ver-status',
+            'AllergyIntolerance' => 'http://terminology.hl7.org/CodeSystem/allergyintolerance-verification'
+        ];
+        if (isset($verifikasi[$resourceType])) {
+            $statusKini = $resource['verificationStatus']['coding'][0]['code'] ?? null;
+            // "add" mengganti nilai bila verificationStatus sudah ada, dan menambah bila belum (RFC 6902)
+            $operations = [['op' => 'add', 'path' => '/verificationStatus', 'value' => [
+                'coding' => [['system' => $verifikasi[$resourceType], 'code' => 'entered-in-error', 'display' => 'Entered in Error']]
+            ]]];
+        } else {
+            $field = $resourceType == 'Goal' ? 'lifecycleStatus' : 'status';
+            $statusKini = $resource[$field] ?? null;
+            $operations = [['op' => 'replace', 'path' => '/'.$field, 'value' => 'entered-in-error']];
+        }
+        if ($statusKini == 'entered-in-error') {
+            HttpRequest::lupakanDuplikat($resourceType, $ihsNumber);
+            return ['status' => true, 'message' => $nama.' dengan ID '.$ihsNumber.' sudah dibatalkan sebelumnya.', 'data' => $lama['data']];
+        }
+        $peringatan = null;
+        $alasan = trim((string) $alasan);
+        if ($alasan !== '') {
+            $punyaNote = ['AllergyIntolerance', 'CarePlan', 'ChargeItem', 'ClinicalImpression', 'Communication', 'CommunicationRequest',
+                'Condition', 'Device', 'DeviceRequest', 'DeviceUseStatement', 'FamilyMemberHistory', 'Goal', 'ImagingStudy', 'Immunization',
+                'Invoice', 'MedicationAdministration', 'MedicationDispense', 'MedicationRequest', 'MedicationStatement', 'NutritionOrder',
+                'Observation', 'Procedure', 'RiskAssessment', 'ServiceRequest', 'Specimen', 'Task'];
+            if (in_array($resourceType, $punyaNote)) {
+                $catatan = ['text' => 'Dibatalkan (entered-in-error): '.$alasan, 'time' => date('c')];
+                // tambahkan ke catatan yang sudah ada, jangan menimpa
+                $operations[] = isset($resource['note'])
+                    ? ['op' => 'add', 'path' => '/note/-', 'value' => $catatan]
+                    : ['op' => 'add', 'path' => '/note', 'value' => [$catatan]];
+            } else {
+                $peringatan = 'Alasan pembatalan tidak tersimpan di Satu Sehat karena '.$nama.' tidak memiliki kolom catatan. Simpan alasan di SIM.';
+            }
+        }
+        $result = self::patchResource($resourceType, $ihsNumber, $operations);
+        if (!$result['status']) {
+            $result['message'] = 'Pembatalan gagal. '.$result['message'];
+            return $result;
+        }
+        HttpRequest::lupakanDuplikat($resourceType, $ihsNumber);
+        $result['message'] = $nama.' dengan ID '.$ihsNumber.' berhasil dibatalkan (entered-in-error).';
+        if ($peringatan) {
+            $result['peringatan'] = $peringatan;
+        }
+        return $result;
+    }
+
     public static function getResource($resourceType, $ihsNumber)
     {
+        if ($error = self::cekId($resourceType, $ihsNumber)) {
+            return $error;
+        }
         $http = HttpRequest::get(Url::fhirUrl($resourceType.'/'.$ihsNumber));
         if ($http['status']) {
             return jsonResponse\Fhir::convert($http['response'],$resourceType);
@@ -908,7 +1017,12 @@ class SatuSehatCore
         $formData = jsonData\Bundle::transaction($entries);
         $http = HttpRequest::post(Url::fhirUrl(),$formData);
         if ($http['status']) {
-            return jsonResponse\Fhir::bundle($http['response']);
+            $result = jsonResponse\Fhir::bundle($http['response']);
+            // urutan entry respons = urutan entry kiriman: sertakan fullUrl agar urn:uuid bisa dipetakan ke ID Satu Sehat
+            foreach ($result['data']['entry'] ?? [] as $i => $entry) {
+                $result['data']['entry'][$i]['fullUrl'] = $formData['entry'][$i]['fullUrl'] ?? null;
+            }
+            return $result;
         }
         return jsonResponse\Error::http($http);
     }
@@ -1152,15 +1266,6 @@ class SatuSehatCore
             'faskes_code' => Enviroment::organizationId()
         ]);
         $http = HttpRequest::get($url);
-        if ($http['status']) {
-            return jsonResponse\Fhir::raw($http['response']);
-        }
-        return jsonResponse\Error::http($http);
-    }
-
-    public static function deleteDataKelahiran($transactionNumber)
-    {
-        $http = HttpRequest::delete(Url::apiUrl('v1/data-kelahiran-rme/delete',['transaction_number' => $transactionNumber]));
         if ($http['status']) {
             return jsonResponse\Fhir::raw($http['response']);
         }

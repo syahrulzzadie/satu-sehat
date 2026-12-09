@@ -22,7 +22,7 @@ class Practitioner
                         ]
                     ];
                 }
-                return Error::checkOperationOutcome($resType,$data);
+                return Error::checkOperationOutcome($resType,$data,'Practitioner');
             }
             return [
                 'status' => false,

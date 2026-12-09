@@ -116,7 +116,7 @@ class Encounter
         $serviceType = $data['serviceType'] ?? null;
         return Fhir::clean([
             "resourceType"=> "Encounter",
-            "id"=> $data['ihs_number'] ?? null,
+            "id"=> strpos((string) ($data['ihs_number'] ?? ''), 'urn:uuid:') === 0 ? null : ($data['ihs_number'] ?? null),
             "identifier"=> [
                 Fhir::identifier('encounter', StrHelper::cleanNoRawat($data['no_rawat']))
             ],

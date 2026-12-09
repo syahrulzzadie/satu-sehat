@@ -232,6 +232,9 @@ class Resource
         'BillingStatus' => [
             'subject' => 'subject', 'defaults' => ['status' => 'final']
         ],
+        'BiologicallyDerivedProduct' => [
+            'defaults' => ['status' => 'available']
+        ],
         'SupplyDelivery' => [
             'dates' => ['occurrenceDateTime'], 'id' => 'supplydelivery', 'defaults' => ['status' => 'completed']
         ],
@@ -333,6 +336,12 @@ class Resource
         foreach ($map['dates'] ?? [] as $field) {
             $parts = explode(':', $field);
             $type = $parts[1] ?? 'dateTime';
+            // field pilihan FHIR (effective[x], occurrence[x], performed[x]): jangan isi default
+            // bila $data sudah memakai varian lain, mis. effectivePeriod pada Observation stok obat
+            $choice = preg_replace('/(DateTime|Period)$/', '', $parts[0]);
+            if ($choice != $parts[0] && preg_grep('/^'.$choice.'[A-Z]/', array_keys($data))) {
+                continue;
+            }
             if ($type == 'period') {
                 $form[$parts[0]] = Fhir::period($datetime, $datetime);
             } else if ($type == 'start') {

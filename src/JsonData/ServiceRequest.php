@@ -2,6 +2,7 @@
 
 namespace syahrulzzadie\SatuSehat\JsonData;
 
+use syahrulzzadie\SatuSehat\Utilitys\Fhir;
 use syahrulzzadie\SatuSehat\Utilitys\DateTimeFormat;
 use syahrulzzadie\SatuSehat\Utilitys\Enviroment;
 use syahrulzzadie\SatuSehat\Utilitys\StrHelper;
@@ -32,21 +33,21 @@ class ServiceRequest
                 "text"=> $description
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "requester"=> [
-                "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                 "display"=> $encounter->practitioner->name
             ],
             "performer"=> [
                 [
-                    "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                    "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                     "display"=> $encounter->practitioner->name
                 ]
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number,
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Kunjungan pasien ".$encounter->patient->name." pada ".StrHelper::dateTimeId($encounter->period_start)
             ],
             "occurrenceDateTime"=> DateTimeFormat::parse($encounter->period_start)
@@ -78,21 +79,21 @@ class ServiceRequest
                 "text"=> $description
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "requester"=> [
-                "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                 "display"=> $encounter->practitioner->name
             ],
             "performer"=> [
                 [
-                    "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                    "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                     "display"=> $encounter->practitioner->name
                 ]
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number,
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Kunjungan pasien ".$encounter->patient->name." pada ".StrHelper::dateTimeId($encounter->period_start)
             ],
             "occurrenceDateTime"=> DateTimeFormat::parse($encounter->period_start)
@@ -147,21 +148,21 @@ class ServiceRequest
                 "text"=> $description
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "requester"=> [
-                "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                 "display"=> $encounter->practitioner->name
             ],
             "performer"=> [
                 [
-                    "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                    "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                     "display"=> $encounter->practitioner->name
                 ]
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number,
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Kunjungan pasien ".$encounter->patient->name." pada ".StrHelper::dateTimeId($encounter->period_start)
             ],
             "occurrenceDateTime"=> DateTimeFormat::parse($encounter->period_start)
@@ -217,21 +218,21 @@ class ServiceRequest
                 "text"=> $description
             ],
             "subject"=> [
-                "reference"=> "Patient/".$encounter->patient->ihs_number,
+                "reference"=> Fhir::ref('Patient', $encounter->patient->ihs_number),
                 "display"=> $encounter->patient->name
             ],
             "requester"=> [
-                "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                 "display"=> $encounter->practitioner->name
             ],
             "performer"=> [
                 [
-                    "reference"=> "Practitioner/".$encounter->practitioner->ihs_number,
+                    "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                     "display"=> $encounter->practitioner->name
                 ]
             ],
             "encounter"=> [
-                "reference"=> "Encounter/".$encounter->ihs_number,
+                "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Kunjungan pasien ".$encounter->patient->name." pada ".StrHelper::dateTimeId($encounter->period_start)
             ],
             "occurrenceDateTime"=> DateTimeFormat::parse($encounter->period_start)

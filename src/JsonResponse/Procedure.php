@@ -9,7 +9,7 @@ class Procedure
     public static function convert($response)
     {
         $data = json_decode($response,true);
-        $resType = $data['resourceType'];
+        $resType = $data['resourceType'] ?? null;
         if ($resType == 'Procedure') {
             return [
                 'status' => true,
@@ -28,7 +28,7 @@ class Procedure
                 ]
             ];
         }
-        return Error::checkOperationOutcome($resType,$data);
+        return Error::checkOperationOutcome($resType,$data,'Procedure');
     }
 
     public static function history($response)
