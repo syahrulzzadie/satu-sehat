@@ -34,10 +34,17 @@ class HttpRequest
      * agar klik ulang beberapa detik kemudian tetap dikenali sebagai data yang sama.
      */
     const FIELD_WAKTU_KIRIM = [
-        'MedicationDispense' => [['whenPrepared'], ['whenHandedOver']],
-        'Composition' => [['date']],
-        'MedicationRequest' => [['dispenseRequest', 'validityPeriod', 'start']]
+        'Composition' => [['date']]
     ];
+
+    /**
+     * Tindakan, obat & permintaan lab/radiologi: duplikat ditentukan dari KEJADIANNYA (pasien, kunjungan, kode, tanggal & jam),
+     * bukan dari seluruh isi data, dan diingat lebih lama (default 7 hari) karena rawat inap sering dikirim saat pulang.
+     */
+    public static $jedaDuplikatKejadian = 604800;
+
+    /** Diagnosa dijaga per kunjungan tanpa waktu: TTL panjang agar rawat inap lama tetap terlindungi (detik, default 90 hari). */
+    public static $jedaDuplikatDiagnosa = 7776000;
 
     private static function handle()
     {
@@ -173,6 +180,11 @@ class HttpRequest
         if (self::$jedaDuplikat <= 0 || strpos($url, Constant::$baseUrl) !== 0 || !is_array($formData)) {
             return null; // hanya POST data FHIR; pencarian/SSRME/KFA lewat POST tidak ditahan
         }
+        $kejadian = self::kunciKejadian($formData);
+        if ($kejadian !== null) {
+            $ttl = ($formData['resourceType'] ?? null) == 'Condition' ? self::$jedaDuplikatDiagnosa : self::$jedaDuplikatKejadian;
+            return ['kunci' => 'satusehat_post_kejadian_'.md5(Enviroment::clientId().'|'.$kejadian), 'ttl' => $ttl];
+        }
         if (($formData['resourceType'] ?? null) == 'Bundle') {
             foreach ($formData['entry'] ?? [] as $i => $entry) {
                 if (isset($entry['resource'])) {
@@ -183,7 +195,100 @@ class HttpRequest
             $formData = self::tanpaWaktuKirim($formData);
         }
         $body = preg_replace('/urn:uuid:[0-9a-fA-F-]{36}/', 'urn:uuid', json_encode($formData));
-        return 'satusehat_post_'.md5(Enviroment::clientId().'|'.$url.'|'.$body);
+        return ['kunci' => 'satusehat_post_'.md5(Enviroment::clientId().'|'.$url.'|'.$body), 'ttl' => self::$jedaDuplikat];
+    }
+
+    /** Waktu kejadian tindakan / obat (null bila bukan resource tersebut atau waktunya kosong). */
+    public static function waktuKejadian(array $resource)
+    {
+        switch ($resource['resourceType'] ?? null) {
+            case 'Procedure':
+                return $resource['performedDateTime'] ?? ($resource['performedPeriod']['start'] ?? null);
+            case 'MedicationRequest':
+                return $resource['authoredOn'] ?? null;
+            case 'MedicationDispense':
+                return $resource['whenHandedOver'] ?? null;
+            case 'MedicationAdministration':
+                return $resource['effectiveDateTime'] ?? ($resource['effectivePeriod']['start'] ?? null);
+            case 'ServiceRequest':
+                return $resource['authoredOn'] ?? ($resource['occurrenceDateTime'] ?? ($resource['occurrencePeriod']['start'] ?? null));
+            case 'Observation':
+                if (self::hasilLabRad($resource)) {
+                    return $resource['issued'] ?? null; // hasil lab / radiologi: jam hasil keluar
+                }
+                return $resource['effectiveDateTime'] ?? ($resource['effectivePeriod']['start'] ?? ($resource['effectiveInstant'] ?? null));
+            case 'DiagnosticReport':
+                return $resource['issued'] ?? null; // jam hasil keluar, bukan jam pemeriksaan
+        }
+        return null;
+    }
+
+    /** Observation hasil lab / radiologi: kategori laboratory / imaging (array FHIR atau string shortcut builder). */
+    public static function hasilLabRad(array $resource)
+    {
+        $kategori = $resource['category'] ?? [];
+        if (is_string($kategori)) {
+            return in_array($kategori, ['laboratory', 'imaging']);
+        }
+        foreach ((array) $kategori as $concept) {
+            foreach ((is_array($concept) ? $concept['coding'] ?? [] : []) as $coding) {
+                if (in_array($coding['code'] ?? null, ['laboratory', 'imaging'])) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Daftar "system|code" (urut) dari CodeableConcept. */
+    public static function kodeConcept($concept)
+    {
+        $codes = [];
+        foreach ((is_array($concept) ? $concept['coding'] ?? [] : []) as $coding) {
+            if (!empty($coding['code'])) {
+                $codes[] = ($coding['system'] ?? '').'|'.$coding['code'];
+            }
+        }
+        sort($codes);
+        return $codes;
+    }
+
+    private static function kunciKejadian(array $resource)
+    {
+        $kode = function ($concept) {
+            return implode(',', self::kodeConcept($concept));
+        };
+        $type = $resource['resourceType'] ?? null;
+        if ($type == 'Condition') {
+            // diagnosa ketat: pasien + kunjungan + kode, tanpa waktu & kategori
+            $encounter = $resource['encounter']['reference'] ?? '';
+            $codes = $kode($resource['code'] ?? []);
+            return $encounter !== '' && $codes !== '' ? implode('#', [$type, $resource['subject']['reference'] ?? '', $encounter, $codes]) : null;
+        }
+        $waktu = self::waktuKejadian($resource);
+        if (!is_string($waktu) || ($detik = strtotime($waktu)) === false) {
+            return null;
+        }
+        $obat = $resource['medicationReference']['reference'] ?? $kode($resource['medicationCodeableConcept'] ?? []);
+        $ref = function ($field) use ($resource) {
+            $list = isset($resource[$field]['reference']) ? [$resource[$field]] : ($resource[$field] ?? []);
+            return implode(',', array_column($list, 'reference'));
+        };
+        // pembeda selain kode: spesimen / janin (focus) / lokasi tubuh observasi, spesimen laporan hasil
+        $pembeda = [
+            'MedicationDispense' => $ref('authorizingPrescription'),
+            'Observation' => implode(';', [$ref('specimen'), $ref('focus'), $kode($resource['bodySite'] ?? [])]),
+            'DiagnosticReport' => $ref('specimen')
+        ];
+        $bagian = [
+            $type,
+            $resource['subject']['reference'] ?? '',
+            $resource['encounter']['reference'] ?? ($resource['context']['reference'] ?? ''),
+            in_array($type, ['Procedure', 'ServiceRequest', 'Observation', 'DiagnosticReport']) ? $kode($resource['code'] ?? []) : $obat,
+            $pembeda[$type] ?? '',
+            gmdate('Y-m-d\TH:i:s', $detik) // zona waktu disamakan: 14:00+07:00 == 07:00Z
+        ];
+        return implode('#', $bagian);
     }
 
     private static function tanpaWaktuKirim(array $resource)
@@ -222,7 +327,8 @@ class HttpRequest
                 return ['status' => true, 'response' => $tersimpan, 'http_code' => 200, 'dari_penjaga' => true];
             }
         }
-        $kunci = self::kunciDuplikat($url, $formData);
+        $penjaga = self::kunciDuplikat($url, $formData);
+        $kunci = $penjaga['kunci'] ?? null;
         if ($kunci) {
             $tersimpan = Cache::get($kunci);
             if ($tersimpan !== null) {
@@ -236,12 +342,12 @@ class HttpRequest
             $hasil = self::send('POST', $url, $body, 'application/json');
             // hasil disimpan SEBELUM kunci "sedang dikirim" dilepas, supaya tidak ada celah kirim ganda
             if ($kunci && $hasil['status'] && $hasil['http_code'] >= 200 && $hasil['http_code'] < 300) {
-                Cache::put($kunci, $hasil['response'], self::$jedaDuplikat);
+                Cache::put($kunci, $hasil['response'], $penjaga['ttl']);
                 // Resource/id -> kunci, agar bisa dilepas saat data ditandai entered-in-error. Hanya untuk POST satu
                 // resource: kunci Bundle tidak dilepas, karena kirim ulang Bundle yang sama akan menggandakan semua entry lain.
                 $data = json_decode($hasil['response'], true);
                 if (isset($data['id'], $data['resourceType']) && $data['resourceType'] != 'Bundle') {
-                    Cache::put('satusehat_post_ref_'.md5(Enviroment::clientId().'|'.$data['resourceType'].'/'.$data['id']), $kunci, self::$jedaDuplikat);
+                    Cache::put('satusehat_post_ref_'.md5(Enviroment::clientId().'|'.$data['resourceType'].'/'.$data['id']), $kunci, $penjaga['ttl']);
                 }
             }
         } finally {
@@ -274,7 +380,12 @@ class HttpRequest
 
     public static function put($url,$formData)
     {
-        return self::send('PUT', $url, json_encode($formData), 'application/json');
+        $http = self::send('PUT', $url, json_encode($formData), 'application/json');
+        // isi resource berubah (mis. kode diagnosa diganti): penjaga yang menunjuk ID ini sudah tidak sesuai
+        if ($http['status'] && strpos($url, Constant::$baseUrl) === 0 && preg_match('#/([A-Z][A-Za-z]+)/([A-Za-z0-9\-.]{1,64})$#', $url, $m)) {
+            self::lupakanDuplikat($m[1], $m[2]);
+        }
+        return $http;
     }
 
     /**

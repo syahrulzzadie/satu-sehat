@@ -27,7 +27,7 @@ Library Satu Sehat for PHP Laravel v8+
 | No | Resource | Method |
 |----|----------|--------|
 | 1 | Kunjungan (Encounter) | `createEncounter(..., $classCode)` AMB / EMER / IMP |
-| 2 | Diagnosis (Condition) | `createCondition` |
+| 2 | Diagnosis (Condition) | `createCondition` (1 kode diagnosa per kunjungan) |
 | 3 | Observation | `createObservation` (TTV), `createObservationLab` / `updateObservationLab` (nilai teks atau terstruktur: valueQuantity UCUM, referenceRange, interpretation), `createObservationRadiologi` |
 | 4 | Tindakan (Procedure) | `createProcedure` |
 | 5 | Peresepan (MedicationRequest) | `createMedicationRequest(..., $category)` |
@@ -35,7 +35,7 @@ Library Satu Sehat for PHP Laravel v8+
 | 7 | Service Request | `createServiceRequest`, `createServiceRequestRadiologi` |
 | 8 | Specimen Lab | `createSpecimen` |
 | 9 | Radiologi (ImagingStudy) | dikirim dari aplikasi (DICOM dari RIS) |
-| 10 | Diagnostic Report | `createDiagnosticReportLab`, `createDiagnosticReportRadiologi` |
+| 10 | Diagnostic Report | `createDiagnosticReportLab`, `createDiagnosticReportRadiologi` (wajib jam hasil keluar) |
 
 > Token Satu Sehat disimpan di Cache Laravel (bukan session) sehingga aman dipakai dari route API / scheduler / n8n.
 
@@ -187,9 +187,13 @@ Tidak dicakup library: request `{{webhook_url}}` (contoh payload yang *diterima*
 
 ## Pencegahan kirim ganda
 `POST` resource FHIR (create resource, `sendBundle`) dijaga otomatis lewat Laravel Cache:
-* Body yang sama (fullUrl `urn:uuid` Bundle dan jam kirim otomatis builder — `whenPrepared`/`whenHandedOver`, `Composition.date`,
-  `dispenseRequest.validityPeriod.start` — diabaikan) yang **berhasil** tersimpan dalam 10 menit terakhir tidak dikirim ulang;
-  respons pertama dikembalikan lagi dengan `'duplikat' => true` di hasil HTTP.
+* **Tindakan, obat & permintaan lab / radiologi** (Procedure, MedicationRequest, MedicationDispense, MedicationAdministration,
+  ServiceRequest): data dianggap sama bila **kejadiannya** sama: pasien + kunjungan + kode tindakan / pemeriksaan / obat (+ resep asal untuk penyerahan obat) + **tanggal & jam**.
+  Field lain (nama, catatan, aturan pakai, jam selesai) tidak menentukan. Diingat 7 hari (`HttpRequest::$jedaDuplikatKejadian`).
+* Resource lain: body yang sama (fullUrl `urn:uuid` Bundle dan `Composition.date` otomatis diabaikan) yang **berhasil**
+  tersimpan dalam 10 menit terakhir tidak dikirim ulang.
+* Data yang ditahan tetap mengembalikan `status => true` dengan ID data sebelumnya, ditambah `'duplikat' => true` dan
+  `message` "... yang sama sudah pernah dikirim; data tidak dikirim ulang dan ID sebelumnya yang dikembalikan."
 * Kiriman identik yang masih berjalan (klik dua kali, dua worker queue) ditolak: `['status' => false, 'duplikat' => true, 'message' => 'Data yang sama sedang dikirim ...']`.
 * Kiriman yang gagal tidak dicatat, jadi bisa langsung dikirim ulang. Timeout pada POST/PUT diberi peringatan bahwa data mungkin sudah tersimpan.
 * Atur jeda: `HttpRequest::$jedaDuplikat = 600;` (detik, `0` = nonaktif). Butuh cache driver bersama (redis/database/file) agar berlaku lintas proses.
@@ -197,6 +201,53 @@ Tidak dicakup library: request `{{webhook_url}}` (contoh payload yang *diterima*
   Untuk resource yang dikirim lewat Bundle, penjaga Bundle **tidak** dilepas (kirim ulang Bundle yang sama akan menggandakan Encounter & entry lain);
   kirim data perbaikannya sebagai resource tunggal atau Bundle baru yang hanya berisi entry pengganti.
 * Hook `HttpRequest::$sebelumPost` / `$setelahPost` tetap tersedia untuk pengecekan dari database SIM sendiri.
+
+**Tanggal & jam wajib untuk tindakan, obat, permintaan lab / radiologi, observasi, dan laporan hasil (DiagnosticReport).** Tanpa tanggal + jam (atau hanya tanggal), data ditolak sebelum dikirim:
+`"Waktu tindakan wajib diisi lengkap dengan tanggal dan jam (contoh: 2026-12-03 14:00:00) ..."`. Berlaku di semua jalur:
+method lama, builder generik (`'datetime'`), `createResource`/`updateResource` mentah, dan setiap entry `sendBundle`.
+Format diterima: `2026-12-03 14:00`, `2026-12-03 14:00:00`, `2026-12-03T14:00:00+07:00`.
+```php
+SS::createProcedure($encounter, '93.94', 'Nebulisasi', '2026-12-03 14:00:00', '2026-12-03 14:15:00');     // mulai (wajib), selesai
+SS::createMedicationRequest($encounter, $obat, $noRawat, '3x1', 'inpatient', '2026-12-03 18:00:00');      // waktu resep (wajib)
+SS::createMedicationDispense($encounter, $apoteker, $noRawat, $resep, '2026-12-03 19:00:00', '2026-12-03 18:45:00'); // diserahkan (wajib), disiapkan
+SS::createMedicationAdministration($encounter, ['datetime' => '2026-12-03 20:00:00', ...]);              // pemberian obat (wajib)
+SS::createClinicalResource('Procedure', $encounter, ['datetime' => '2026-12-03 14:00:00', ...], $dokter); // builder generik
+SS::createServiceRequest($noPermintaan, $encounter, '58410-2', 'Darah lengkap', 'DL', '2026-12-03 06:00:00');            // lab (wajib)
+SS::createServiceRequestRadiologi($noPermintaan, $encounter, '24627-2', 'Thorax', 'Foto thorax', $acsn, '2026-12-03 09:00:00'); // radiologi (wajib)
+SS::createObservation($encounter, $perawat, 'heart_rate', 80, '2026-12-03 08:00:00');                  // TTV (wajib)
+SS::createObservationLab($noPermintaan, $encounter, $analis, '718-7', 'Hb', $sr, $spesimen, '12',
+    '2026-12-03 07:00:00', '2026-12-03 10:00:00');                                                    // pemeriksaan, hasil keluar (wajib)
+SS::createDiagnosticReportLab($noPermintaan, $encounter, $dokter, '58410-2', 'Darah lengkap', $sr, $spesimen, $obs, 'Normal',
+    '2026-12-03 07:00:00', '2026-12-03 10:00:00');                                                    // pemeriksaan, hasil keluar (wajib)
+SS::createDiagnosticReportRadiologi($noPermintaan, $encounter, $dokter, '24627-2', 'Thorax', $sr, $obs, 'Normal',
+    '2026-12-03 09:00:00', '2026-12-03 11:00:00', $imagingStudy);                                      // pemeriksaan, hasil keluar (wajib)
+```
+Waktu permintaan lab / radiologi dipakai untuk `authoredOn` dan `occurrenceDateTime`. Aturan ini berlaku untuk semua ServiceRequest,
+termasuk rujukan dan rencana kontrol.
+Untuk observasi dipakai `effectiveDateTime` (atau `effectivePeriod.start`, mis. data stok obat), kecuali hasil lab / radiologi
+(Observation kategori `laboratory` / `imaging`) yang memakai **jam hasil keluar** (`issued`) seperti DiagnosticReport.
+Observasi: kode sama + spesimen / janin (`focus`) / lokasi tubuh sama + tanggal & jam sama = duplikat, walau nilainya berbeda;
+nilai yang salah ketik diperbaiki dengan `updateObservation` / `enteredInError`, bukan dikirim ulang.
+Hasil lab / radiologi (Observation `laboratory` / `imaging` dan DiagnosticReport) memakai **jam hasil keluar** (`issued`, parameter `$issuedDateTime`), bukan jam pemeriksaan:
+kode sama + spesimen sama + jam hasil keluar sama = duplikat, walau kesimpulannya berbeda. `$issuedDateTime` tidak lagi
+otomatis diisi dari jam pemeriksaan.
+Nebulisasi / darah lengkap hari ke-1, ke-2, ke-3 (jam berbeda) = 3 data. Tindakan / pemeriksaan yang sama, tanggal & jam sama = duplikat.
+
+**Diagnosa (Condition) ketat: satu kunjungan tidak boleh punya kode diagnosa yang sama dua kali**, berapa pun jam dan kategorinya
+(diagnosa kunjungan, riwayat, keluhan). Tidak ada parameter waktu; `recordedDate` diisi jam masuk kunjungan.
+```php
+$r = SS::createCondition($encounter, 'A91', 'Dengue haemorrhagic fever');
+// kode sama di kunjungan yang sama: ['status' => true, 'duplikat' => true, 'data' => ['ihs_number' => ID lama, ...],
+//   'message' => 'Diagnosa A91 sudah ada di kunjungan ini (ID ...). Satu kunjungan tidak boleh ...']
+```
+* Dicek dua lapis: cache (`HttpRequest::$jedaDuplikatDiagnosa`, default 90 hari) dan langsung ke Satu Sehat
+  (`GET Condition?encounter=`), sehingga diagnosa yang dikirim dari komputer lain atau sebelum cache dibersihkan ikut terdeteksi.
+* Pengecekan ke Satu Sehat gagal (jaringan / server) = diagnosa **tidak dikirim** dan pesan meminta coba lagi.
+* `updateCondition` / `updateResource` ke kode yang sudah dipakai diagnosa lain di kunjungan itu ditolak.
+  Setelah kode diagnosa diganti lewat update, kode lama boleh dipakai lagi.
+* Diagnosa yang sudah `enteredInError` tidak dihitung.
+* `sendBundle`: kode sama dua kali untuk kunjungan yang sama, atau sudah ada di Satu Sehat, membuat Bundle ditolak sebelum dikirim.
+* Berlaku di `createCondition`, builder generik, `createResource` mentah, dan `sendBundle`.
 
 ## Membatalkan data salah input
 Satu Sehat tidak menyediakan DELETE untuk data klinis. Data yang salah input dibatalkan dengan status `entered-in-error`:
@@ -269,10 +320,19 @@ HttpRequest::$sebelumPost = function ($url, $body) {
 Kiriman yang ditahan penjaga cache (10 menit) tidak memanggil `$setelahPost`, jadi tidak tercatat dua kali di log.
 
 ## Perubahan perilaku (mengikuti Postman)
+* **Wajib waktu (memengaruhi kode lama):** `createProcedure`/`updateProcedure` (`$waktuMulai`), `createMedicationRequest`/`updateMedicationRequest`
+  (`$waktuResep`), `createMedicationDispense`/`updateMedicationDispense` (`$waktuDiserahkan`), `createServiceRequest`/`createServiceRequestRadiologi`
+  dan versi update-nya (`$waktuPermintaan`), `createObservation`/`updateObservation`/
+  `createObservationLab`/`updateObservationLab`/`createObservationRadiologi` (`$effectiveDateTime` dan `$issuedDateTime`),
+  `createDiagnosticReportLab`/`createDiagnosticReportRadiologi` dan versi update-nya (`$issuedDateTime`), serta builder Procedure /
+  MedicationAdministration / ServiceRequest / Observation / DiagnosticReport
+  kini menolak data tanpa tanggal & jam. Sebelumnya waktu diisi otomatis dari jam masuk kunjungan atau jam saat kirim.
 * `createEncounter` kini `statusHistory` = `[arrived]` saja (sebelumnya langsung berisi `finished`), `period.end` tidak dikirim, `location.period` ikut dikirim.
 * `updateEncounterCondition` mengirim riwayat `arrived -> in-progress -> finished` beserta `length` (menit).
 * `cancelEncounter` mengirim riwayat `arrived -> cancelled`.
-* `createCondition` menambah `onsetDateTime` & `recordedDate`.
+* `createCondition` menambah `onsetDateTime` & `recordedDate` (jam masuk kunjungan).
+* **Diagnosa ketat (memengaruhi kode lama):** kode diagnosa yang sama dalam satu kunjungan tidak dikirim lagi; ID yang sudah ada dikembalikan
+  dengan `duplikat => true`. Setiap pengiriman diagnosa menambah satu `GET Condition?encounter=` ke Satu Sehat.
 * `createProcedure` memakai kategori `http://terminology.kemkes.go.id|TK000028` (sebelumnya SNOMED 103693007).
 * `deleteDataKelahiran` dihapus (endpoint DELETE sudah tidak ada di Postman 49 Data Kelahiran).
 * Field pilihan tanggal (`effective[x]`, `occurrence[x]`, `performed[x]`) tidak diisi default bila `$data` sudah memakai varian lain (mis. `effectivePeriod`).

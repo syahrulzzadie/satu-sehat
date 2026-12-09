@@ -314,14 +314,21 @@ class SatuSehatCore
         return jsonResponse\Error::http($http);
     }
 
+    /**
+     * Satu kunjungan tidak boleh punya kode diagnosa yang sama dua kali (tidak melihat waktu).
+     * Diagnosa yang sudah ada dikembalikan dengan 'duplikat' => true tanpa mengirim data baru.
+     */
     public static function createCondition($encounter,$code,$name)
     {
         $url = Url::createConditionUrl();
         $formData = jsonData\Condition::formCreateData($encounter,$code,$name);
+        if ($hasil = self::cekDiagnosaGanda($formData, null, [jsonResponse\Condition::class, 'convert'])) {
+            return $hasil;
+        }
         $http = HttpRequest::post($url,$formData);
         if ($http['status']) {
             $response = $http['response'];
-            return jsonResponse\Condition::convert($response);
+            return self::tandaiDuplikat(jsonResponse\Condition::convert($response), $http, 'Condition');
         }
         return jsonResponse\Error::http($http);
     }
@@ -330,6 +337,9 @@ class SatuSehatCore
     {
         $url = Url::updateConditionUrl($ihsNumber);
         $formData = jsonData\Condition::formUpdateData($ihsNumber,$encounter,$code,$name);
+        if ($error = self::cekDiagnosaGanda($formData, $ihsNumber)) {
+            return $error;
+        }
         $http = HttpRequest::put($url,$formData);
         if ($http['status']) {
             $response = $http['response'];
@@ -350,22 +360,28 @@ class SatuSehatCore
     }
 
     /**
-     * Observation TTV. effectiveDateTime wajib (RuleNumber 10295), default period_start encounter.
+     * Observation TTV. effectiveDateTime wajib (RuleNumber 10295) dan harus bertanggal & berjam.
      */
     public static function createObservation($encounter,$practitioner,$name,$value,$effectiveDateTime = null)
     {
+        if ($error = self::cekWaktuParam('Observation', $effectiveDateTime)) {
+            return $error;
+        }
         $url = Url::createObservationUrl();
         $formData = jsonData\Observation::formCreateData($encounter,$practitioner,$name,$value,$effectiveDateTime);
         $http = HttpRequest::post($url,$formData);
         if ($http['status']) {
             $response = $http['response'];
-            return jsonResponse\Observation::convert($response);
+            return self::tandaiDuplikat(jsonResponse\Observation::convert($response), $http, 'Observation');
         }
         return jsonResponse\Error::http($http);
     }
 
     public static function updateObservation($ihsNumber,$encounter,$practitioner,$name,$value,$effectiveDateTime = null)
     {
+        if ($error = self::cekWaktuParam('Observation', $effectiveDateTime)) {
+            return $error;
+        }
         $url = Url::updateObservationUrl($ihsNumber);
         $formData = jsonData\Observation::formUpdateData($ihsNumber,$encounter,$practitioner,$name,$value,$effectiveDateTime);
         $http = HttpRequest::put($url,$formData);
@@ -422,22 +438,27 @@ class SatuSehatCore
         return jsonResponse\Error::http($http);
     }
 
-    public static function createProcedure($encounter, $procedureCode, $procedureName)
+    public static function createProcedure($encounter, $procedureCode, $procedureName, $waktuMulai = null, $waktuSelesai = null)
     {
+        if ($error = self::cekWaktuParam('Procedure', $waktuMulai)) {
+            return $error;
+        }
         $url = Url::createProcedureUrl();
-        $formData = jsonData\Procedure::formCreateData($encounter, $procedureCode, $procedureName);
+        $formData = jsonData\Procedure::formCreateData($encounter, $procedureCode, $procedureName, $waktuMulai, $waktuSelesai);
         $http = HttpRequest::post($url,$formData);
         if ($http['status']) {
-            $response = $http['response'];
-            return jsonResponse\Procedure::convert($response);
+            return self::tandaiDuplikat(jsonResponse\Procedure::convert($http['response']), $http, 'Procedure');
         }
         return jsonResponse\Error::http($http);
     }
 
-    public static function updateProcedure($ihsNumber, $encounter, $procedureCode, $procedureName)
+    public static function updateProcedure($ihsNumber, $encounter, $procedureCode, $procedureName, $waktuMulai = null, $waktuSelesai = null)
     {
+        if ($error = self::cekWaktuParam('Procedure', $waktuMulai)) {
+            return $error;
+        }
         $url = Url::updateProcedureUrl($ihsNumber);
-        $formData = jsonData\Procedure::formUpdateData($ihsNumber, $encounter, $procedureCode, $procedureName);
+        $formData = jsonData\Procedure::formUpdateData($ihsNumber, $encounter, $procedureCode, $procedureName, $waktuMulai, $waktuSelesai);
         $http = HttpRequest::put($url,$formData);
         if ($http['status']) {
             $response = $http['response'];
@@ -484,22 +505,27 @@ class SatuSehatCore
     /**
      * @param string $category outpatient | inpatient
      */
-    public static function createMedicationRequest($encounter,$medication,$noRawat,$aturanPakai,$category = 'outpatient')
+    public static function createMedicationRequest($encounter,$medication,$noRawat,$aturanPakai,$category = 'outpatient',$waktuResep = null)
     {
+        if ($error = self::cekWaktuParam('MedicationRequest', $waktuResep)) {
+            return $error;
+        }
         $url = Url::createMedicationRequestUrl();
-        $formData = jsonData\MedicationRequest::formCreateData($encounter, $medication, $noRawat, $aturanPakai, $category);
+        $formData = jsonData\MedicationRequest::formCreateData($encounter, $medication, $noRawat, $aturanPakai, $category, $waktuResep);
         $http = HttpRequest::post($url,$formData);
         if ($http['status']) {
-            $response = $http['response'];
-            return jsonResponse\MedicationRequest::convert($response);
+            return self::tandaiDuplikat(jsonResponse\MedicationRequest::convert($http['response']), $http, 'MedicationRequest');
         }
         return jsonResponse\Error::http($http);
     }
 
-    public static function updateMedicationRequest($ihsNumber,$encounter,$medication,$noRawat,$aturanPakai,$category = 'outpatient')
+    public static function updateMedicationRequest($ihsNumber,$encounter,$medication,$noRawat,$aturanPakai,$category = 'outpatient',$waktuResep = null)
     {
+        if ($error = self::cekWaktuParam('MedicationRequest', $waktuResep)) {
+            return $error;
+        }
         $url = Url::updateMedicationRequestUrl($ihsNumber);
-        $formData = jsonData\MedicationRequest::formUpdateData($ihsNumber, $encounter,$medication,$noRawat,$aturanPakai,$category);
+        $formData = jsonData\MedicationRequest::formUpdateData($ihsNumber, $encounter,$medication,$noRawat,$aturanPakai,$category,$waktuResep);
         $http = HttpRequest::put($url,$formData);
         if ($http['status']) {
             $response = $http['response'];
@@ -519,22 +545,27 @@ class SatuSehatCore
         return jsonResponse\Error::http($http);
     }
 
-    public static function createMedicationDispense($encounter,$practitoner,$noRawat,$medicationRequest)
+    public static function createMedicationDispense($encounter,$practitoner,$noRawat,$medicationRequest,$waktuDiserahkan = null,$waktuDisiapkan = null)
     {
+        if ($error = self::cekWaktuParam('MedicationDispense', $waktuDiserahkan)) {
+            return $error;
+        }
         $url = Url::createMedicationDispenseUrl();
-        $formData = jsonData\MedicationDispense::formCreateData($encounter,$practitoner,$noRawat,$medicationRequest);
+        $formData = jsonData\MedicationDispense::formCreateData($encounter,$practitoner,$noRawat,$medicationRequest,$waktuDiserahkan,$waktuDisiapkan);
         $http = HttpRequest::post($url,$formData);
         if ($http['status']) {
-            $response = $http['response'];
-            return jsonResponse\MedicationDispense::convert($response);
+            return self::tandaiDuplikat(jsonResponse\MedicationDispense::convert($http['response']), $http, 'MedicationDispense');
         }
         return jsonResponse\Error::http($http);
     }
 
-    public static function updateMedicationDispense($ihsNumber,$encounter,$practitoner,$noRawat,$medicationRequest)
+    public static function updateMedicationDispense($ihsNumber,$encounter,$practitoner,$noRawat,$medicationRequest,$waktuDiserahkan = null,$waktuDisiapkan = null)
     {
+        if ($error = self::cekWaktuParam('MedicationDispense', $waktuDiserahkan)) {
+            return $error;
+        }
         $url = Url::updateMedicationDispenseUrl($ihsNumber);
-        $formData = jsonData\MedicationDispense::formUpdateData($ihsNumber,$encounter,$practitoner,$noRawat,$medicationRequest);
+        $formData = jsonData\MedicationDispense::formUpdateData($ihsNumber,$encounter,$practitoner,$noRawat,$medicationRequest,$waktuDiserahkan,$waktuDisiapkan);
         $http = HttpRequest::put($url,$formData);
         if ($http['status']) {
             $response = $http['response'];
@@ -554,22 +585,27 @@ class SatuSehatCore
         return jsonResponse\Error::http($http);
     }
 
-    public static function createServiceRequest($noPermintaan,$encounter,$code,$name,$description)
+    public static function createServiceRequest($noPermintaan,$encounter,$code,$name,$description,$waktuPermintaan = null)
     {
+        if ($error = self::cekWaktuParam('ServiceRequest', $waktuPermintaan)) {
+            return $error;
+        }
         $url = Url::createServiceRequestUrl();
-        $formData = jsonData\ServiceRequest::formCreateData($noPermintaan,$encounter,$code,$name,$description);
+        $formData = jsonData\ServiceRequest::formCreateData($noPermintaan,$encounter,$code,$name,$description,$waktuPermintaan);
         $http = HttpRequest::post($url,$formData);
         if ($http['status']) {
-            $response = $http['response'];
-            return jsonResponse\ServiceRequest::convert($response);
+            return self::tandaiDuplikat(jsonResponse\ServiceRequest::convert($http['response']), $http, 'ServiceRequest');
         }
         return jsonResponse\Error::http($http);
     }
 
-    public static function updateServiceRequest($ihsNumber,$noPermintaan,$encounter,$code,$name,$description)
+    public static function updateServiceRequest($ihsNumber,$noPermintaan,$encounter,$code,$name,$description,$waktuPermintaan = null)
     {
+        if ($error = self::cekWaktuParam('ServiceRequest', $waktuPermintaan)) {
+            return $error;
+        }
         $url = Url::updateServiceRequestUrl($ihsNumber);
-        $formData = jsonData\ServiceRequest::formUpdateData($ihsNumber,$noPermintaan,$encounter,$code,$name,$description);
+        $formData = jsonData\ServiceRequest::formUpdateData($ihsNumber,$noPermintaan,$encounter,$code,$name,$description,$waktuPermintaan);
         $http = HttpRequest::put($url,$formData);
         if ($http['status']) {
             $response = $http['response'];
@@ -589,22 +625,27 @@ class SatuSehatCore
         return jsonResponse\Error::http($http);
     }
 
-    public static function createServiceRequestRadiologi($noPermintaan,$encounter,$code,$name,$description,$acsn)
+    public static function createServiceRequestRadiologi($noPermintaan,$encounter,$code,$name,$description,$acsn,$waktuPermintaan = null)
     {
+        if ($error = self::cekWaktuParam('ServiceRequest', $waktuPermintaan)) {
+            return $error;
+        }
         $url = Url::createServiceRequestUrl();
-        $formData = jsonData\ServiceRequest::formCreateDataRadiologi($noPermintaan,$encounter,$code,$name,$description,$acsn);
+        $formData = jsonData\ServiceRequest::formCreateDataRadiologi($noPermintaan,$encounter,$code,$name,$description,$acsn,$waktuPermintaan);
         $http = HttpRequest::post($url,$formData);
         if ($http['status']) {
-            $response = $http['response'];
-            return jsonResponse\ServiceRequest::convertRadiologi($response);
+            return self::tandaiDuplikat(jsonResponse\ServiceRequest::convertRadiologi($http['response']), $http, 'ServiceRequest');
         }
         return jsonResponse\Error::http($http);
     }
 
-    public static function updateServiceRequestRadiologi($ihsNumber,$noPermintaan,$encounter,$code,$name,$description,$acsn)
+    public static function updateServiceRequestRadiologi($ihsNumber,$noPermintaan,$encounter,$code,$name,$description,$acsn,$waktuPermintaan = null)
     {
+        if ($error = self::cekWaktuParam('ServiceRequest', $waktuPermintaan)) {
+            return $error;
+        }
         $url = Url::updateServiceRequestUrl($ihsNumber);
-        $formData = jsonData\ServiceRequest::formUpdateDataRadiologi($ihsNumber,$noPermintaan,$encounter,$code,$name,$description,$acsn);
+        $formData = jsonData\ServiceRequest::formUpdateDataRadiologi($ihsNumber,$noPermintaan,$encounter,$code,$name,$description,$acsn,$waktuPermintaan);
         $http = HttpRequest::put($url,$formData);
         if ($http['status']) {
             $response = $http['response'];
@@ -626,18 +667,32 @@ class SatuSehatCore
 
     public static function createObservationLab($noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$specimenIhs,$value,$effectiveDateTime,$issuedDateTime = null)
     {
+        if ($error = self::cekWaktuParam('Observation', $effectiveDateTime)) {
+            return $error;
+        }
+        // hasil lab / radiologi: duplikat dibedakan dari jam hasil keluar
+        if ($error = self::cekWaktuParam('Observation', $issuedDateTime, self::WAKTU_WAJIB['DiagnosticReport'])) {
+            return $error;
+        }
         $url = Url::createObservationUrl();
         $formData = jsonData\Observation::formCreateDataLab($noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$specimenIhs,$value,$effectiveDateTime,$issuedDateTime);
         $http = HttpRequest::post($url,$formData);
         if ($http['status']) {
             $response = $http['response'];
-            return jsonResponse\Observation::convertResult($response);
+            return self::tandaiDuplikat(jsonResponse\Observation::convertResult($response), $http, 'Observation');
         }
         return jsonResponse\Error::http($http);
     }
 
     public static function updateObservationLab($ihsNumber,$noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$specimenIhs,$value,$effectiveDateTime,$issuedDateTime = null)
     {
+        if ($error = self::cekWaktuParam('Observation', $effectiveDateTime)) {
+            return $error;
+        }
+        // hasil lab / radiologi: duplikat dibedakan dari jam hasil keluar
+        if ($error = self::cekWaktuParam('Observation', $issuedDateTime, self::WAKTU_WAJIB['DiagnosticReport'])) {
+            return $error;
+        }
         $url = Url::updateObservationUrl($ihsNumber);
         $formData = jsonData\Observation::formUpdateDataLab($ihsNumber,$noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$specimenIhs,$value,$effectiveDateTime,$issuedDateTime);
         $http = HttpRequest::put($url,$formData);
@@ -650,12 +705,19 @@ class SatuSehatCore
 
     public static function createObservationRadiologi($noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$value,$effectiveDateTime,$issuedDateTime = null)
     {
+        if ($error = self::cekWaktuParam('Observation', $effectiveDateTime)) {
+            return $error;
+        }
+        // hasil lab / radiologi: duplikat dibedakan dari jam hasil keluar
+        if ($error = self::cekWaktuParam('Observation', $issuedDateTime, self::WAKTU_WAJIB['DiagnosticReport'])) {
+            return $error;
+        }
         $url = Url::createObservationUrl();
         $formData = jsonData\Observation::formCreateDataRadiologi($noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$value,$effectiveDateTime,$issuedDateTime);
         $http = HttpRequest::post($url,$formData);
         if ($http['status']) {
             $response = $http['response'];
-            return jsonResponse\Observation::convertResult($response);
+            return self::tandaiDuplikat(jsonResponse\Observation::convertResult($response), $http, 'Observation');
         }
         return jsonResponse\Error::http($http);
     }
@@ -697,18 +759,24 @@ class SatuSehatCore
 
     public static function createDiagnosticReportLab($noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$specimenIhs,$observationIhs,$conclusion,$effectiveDateTime,$issuedDateTime = null)
     {
+        if ($error = self::cekWaktuParam('DiagnosticReport', $issuedDateTime)) {
+            return $error;
+        }
         $url = Url::createDiagnosticReportUrl();
         $formData = jsonData\DiagnosticReport::formCreateDataLab($noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$specimenIhs,$observationIhs,$conclusion,$effectiveDateTime,$issuedDateTime);
         $http = HttpRequest::post($url,$formData);
         if ($http['status']) {
             $response = $http['response'];
-            return jsonResponse\DiagnosticReport::convert($response);
+            return self::tandaiDuplikat(jsonResponse\DiagnosticReport::convert($response), $http, 'DiagnosticReport');
         }
         return jsonResponse\Error::http($http);
     }
 
     public static function updateDiagnosticReportLab($ihsNumber,$noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$specimenIhs,$observationIhs,$conclusion,$effectiveDateTime,$issuedDateTime = null)
     {
+        if ($error = self::cekWaktuParam('DiagnosticReport', $issuedDateTime)) {
+            return $error;
+        }
         $url = Url::updateDiagnosticReportUrl($ihsNumber);
         $formData = jsonData\DiagnosticReport::formUpdateDataLab($ihsNumber,$noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$specimenIhs,$observationIhs,$conclusion,$effectiveDateTime,$issuedDateTime);
         $http = HttpRequest::put($url,$formData);
@@ -721,18 +789,24 @@ class SatuSehatCore
 
     public static function createDiagnosticReportRadiologi($noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$observationIhs,$conclusion,$effectiveDateTime,$issuedDateTime = null,$imagingStudyIhs = null)
     {
+        if ($error = self::cekWaktuParam('DiagnosticReport', $issuedDateTime)) {
+            return $error;
+        }
         $url = Url::createDiagnosticReportUrl();
         $formData = jsonData\DiagnosticReport::formCreateDataRadiologi($noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$observationIhs,$conclusion,$effectiveDateTime,$issuedDateTime,$imagingStudyIhs);
         $http = HttpRequest::post($url,$formData);
         if ($http['status']) {
             $response = $http['response'];
-            return jsonResponse\DiagnosticReport::convert($response);
+            return self::tandaiDuplikat(jsonResponse\DiagnosticReport::convert($response), $http, 'DiagnosticReport');
         }
         return jsonResponse\Error::http($http);
     }
 
     public static function updateDiagnosticReportRadiologi($ihsNumber,$noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$observationIhs,$conclusion,$effectiveDateTime,$issuedDateTime = null,$imagingStudyIhs = null)
     {
+        if ($error = self::cekWaktuParam('DiagnosticReport', $issuedDateTime)) {
+            return $error;
+        }
         $url = Url::updateDiagnosticReportUrl($ihsNumber);
         $formData = jsonData\DiagnosticReport::formUpdateDataRadiologi($ihsNumber,$noPermintaan,$encounter,$practitioner,$code,$name,$serviceRequestIhs,$observationIhs,$conclusion,$effectiveDateTime,$issuedDateTime,$imagingStudyIhs);
         $http = HttpRequest::put($url,$formData);
@@ -848,11 +922,138 @@ class SatuSehatCore
     public static function createResource($resourceType, array $formData)
     {
         $formData['resourceType'] = $formData['resourceType'] ?? $resourceType;
+        if ($error = self::cekWaktuResource($formData)) {
+            return $error;
+        }
+        if ($hasil = self::cekDiagnosaGanda($formData)) {
+            return $hasil;
+        }
         $http = HttpRequest::post(Url::fhirUrl($resourceType),$formData);
         if ($http['status']) {
-            return jsonResponse\Fhir::convert($http['response'],$resourceType);
+            return self::tandaiDuplikat(jsonResponse\Fhir::convert($http['response'],$resourceType), $http, $resourceType);
         }
         return jsonResponse\Error::http($http);
+    }
+
+    /**
+     * Tindakan, obat, permintaan, observasi & laporan hasil (jam hasil keluar) wajib bertanggal dan berjam: kejadian yang sama (pasien, kunjungan,
+     * kode, tanggal & jam) dianggap duplikat oleh HttpRequest, jadi data berulang dibedakan dari waktunya.
+     * Diagnosa tidak memakai waktu: lihat cekDiagnosaGanda.
+     */
+    const WAKTU_WAJIB = [
+        'Procedure' => 'Waktu tindakan',
+        'MedicationRequest' => 'Waktu resep',
+        'MedicationDispense' => 'Waktu obat diserahkan',
+        'MedicationAdministration' => 'Waktu pemberian obat',
+        'ServiceRequest' => 'Waktu permintaan (lab / radiologi / rujukan)',
+        'Observation' => 'Waktu pemeriksaan / observasi',
+        'DiagnosticReport' => 'Waktu hasil keluar (issued)'
+    ];
+
+    /** Waktu kejadian dari resource / $data builder (lihat HttpRequest::waktuKejadian). */
+    public static function waktuKejadian($resourceType, array $resource)
+    {
+        return HttpRequest::waktuKejadian(['resourceType' => $resourceType] + $resource);
+    }
+
+    /** Teks tanggal & jam: "2026-12-03 14:00", "2026-12-03 14:00:00" atau ISO "2026-12-03T14:00:00+07:00". */
+    private static function adaJam($waktu)
+    {
+        return is_string($waktu) && preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/', $waktu) && strtotime($waktu) !== false;
+    }
+
+    private static function cekWaktuParam($resourceType, $waktu, $label = null)
+    {
+        if (self::adaJam($waktu)) {
+            return null;
+        }
+        $nama = jsonResponse\ErrorText::resource($resourceType);
+        return [
+            'status' => false,
+            'message' => ($label ?: self::WAKTU_WAJIB[$resourceType]).' wajib diisi lengkap dengan tanggal dan jam (contoh: 2026-12-03 14:00:00) untuk '
+                .$nama.'. Data yang sama pada tanggal & jam yang sama dianggap data ganda.'
+                .($waktu !== null && $waktu !== '' ? ' Nilai yang diterima: "'.(is_scalar($waktu) ? $waktu : gettype($waktu)).'".' : '')
+        ];
+    }
+
+    private static function cekWaktuResource(array $resource)
+    {
+        $type = $resource['resourceType'] ?? null;
+        if (!isset(self::WAKTU_WAJIB[$type])) {
+            return null;
+        }
+        return self::cekWaktuParam($type, HttpRequest::waktuKejadian($resource), self::labelWaktu($type, $resource));
+    }
+
+    /** Observation hasil lab / radiologi memakai jam hasil keluar (issued), observasi lain jam pemeriksaan. */
+    private static function labelWaktu($resourceType, array $resource)
+    {
+        return $resourceType == 'Observation' && HttpRequest::hasilLabRad($resource) ? self::WAKTU_WAJIB['DiagnosticReport'] : null;
+    }
+
+    /**
+     * Diagnosa ketat: satu kunjungan tidak boleh punya kode diagnosa yang sama dua kali, berapa pun jamnya.
+     * Selain penjaga cache di HttpRequest, Satu Sehat dicek langsung (Condition?encounter=) agar diagnosa dari
+     * komputer / sesi lain atau yang cache-nya sudah habis ikut terdeteksi. Gagal cek = tidak dikirim (aman dari double).
+     * Hasil null = boleh dikirim. Create: diagnosa yang sudah ada (duplikat => true). Update ($kecualiId): ditolak.
+     */
+    private static function cekDiagnosaGanda(array $formData, $kecualiId = null, $convert = null)
+    {
+        if (($formData['resourceType'] ?? null) != 'Condition') {
+            return null;
+        }
+        $ada = self::diagnosaSudahAda($formData, $kecualiId);
+        if (($ada['resourceType'] ?? null) != 'Condition') {
+            return $ada; // null (aman) atau respons gagal cek
+        }
+        $pesan = 'Diagnosa '.($ada['code']['coding'][0]['code'] ?? '').' sudah ada di kunjungan ini (ID '.$ada['id'].'). '
+            .'Satu kunjungan tidak boleh punya kode diagnosa yang sama dua kali.';
+        if ($kecualiId !== null) {
+            return ['status' => false, 'duplikat' => true, 'message' => $pesan.' Perubahan tidak dikirim.'];
+        }
+        $result = $convert ? $convert(json_encode($ada)) : jsonResponse\Fhir::convert(json_encode($ada), 'Condition');
+        $result['duplikat'] = true;
+        $result['message'] = $pesan.' Data tidak dikirim ulang; ID diagnosa yang sudah ada dikembalikan.';
+        return $result;
+    }
+
+    /** null = tidak ada / tidak bisa dicek (encounter baru urn:uuid); resource Condition = sudah ada; array lain = gagal cek. */
+    private static function diagnosaSudahAda(array $condition, $kecualiId = null)
+    {
+        $kode = HttpRequest::kodeConcept($condition['code'] ?? []);
+        $encounter = $condition['encounter']['reference'] ?? '';
+        if (!$kode || strpos($encounter, 'Encounter/') !== 0) {
+            return null;
+        }
+        // shortcut: hanya halaman pertama hasil pencarian, cukup untuk jumlah diagnosa wajar per kunjungan
+        $http = HttpRequest::get(Url::fhirUrl('Condition', ['encounter' => substr($encounter, strlen('Encounter/'))]));
+        if (!$http['status']) {
+            $error = jsonResponse\Error::http($http);
+            $error['message'] = 'Diagnosa belum dikirim: pengecekan diagnosa ganda di Satu Sehat gagal, coba lagi. '.$error['message'];
+            return $error;
+        }
+        foreach (json_decode($http['response'], true)['entry'] ?? [] as $entry) {
+            $ada = $entry['resource'] ?? [];
+            if (($ada['resourceType'] ?? null) != 'Condition' || ($ada['id'] ?? null) === $kecualiId
+                || in_array('entered-in-error', array_column($ada['verificationStatus']['coding'] ?? [], 'code'))) {
+                continue;
+            }
+            if (array_intersect($kode, HttpRequest::kodeConcept($ada['code'] ?? []))) {
+                return $ada;
+            }
+        }
+        return null;
+    }
+
+    /** Respons dari penjaga kirim ganda: tetap sukses (ID lama), tapi ditandai agar SIM tahu tidak ada data baru. */
+    private static function tandaiDuplikat(array $result, array $http, $resourceType)
+    {
+        if (!empty($http['duplikat']) && !empty($result['status'])) {
+            $result['duplikat'] = true;
+            $result['message'] = jsonResponse\ErrorText::resource($resourceType)
+                .' yang sama sudah pernah dikirim; data tidak dikirim ulang dan ID sebelumnya yang dikembalikan.';
+        }
+        return $result;
     }
 
     /**
@@ -877,6 +1078,12 @@ class SatuSehatCore
         }
         $formData['resourceType'] = $formData['resourceType'] ?? $resourceType;
         $formData['id'] = $ihsNumber;
+        if ($error = self::cekWaktuResource($formData)) {
+            return $error;
+        }
+        if ($error = self::cekDiagnosaGanda($formData, $ihsNumber)) {
+            return $error;
+        }
         $http = HttpRequest::put(Url::fhirUrl($resourceType.'/'.$ihsNumber),$formData);
         if ($http['status']) {
             return jsonResponse\Fhir::convert($http['response'],$resourceType);
@@ -1015,9 +1222,36 @@ class SatuSehatCore
     public static function sendBundle(array $entries)
     {
         $formData = jsonData\Bundle::transaction($entries);
+        $diagnosa = [];
+        foreach ($formData['entry'] as $i => $entry) {
+            $resource = $entry['resource'];
+            if (!($error = self::cekWaktuResource($resource)) && ($resource['resourceType'] ?? null) == 'Condition') {
+                // diagnosa ketat: kode sama dalam satu kunjungan, baik sesama entry maupun yang sudah ada di Satu Sehat
+                foreach (HttpRequest::kodeConcept($resource['code'] ?? []) as $kode) {
+                    $kunci = ($resource['encounter']['reference'] ?? '').'#'.$kode;
+                    if (isset($diagnosa[$kunci]) && $kunci[0] != '#') {
+                        $error = ['status' => false, 'duplikat' => true, 'message' => 'Diagnosa '.explode('|', $kode)[1]
+                            .' muncul dua kali untuk kunjungan yang sama (entry ke-'.$diagnosa[$kunci].' dan ke-'.($i + 1).').'];
+                        break;
+                    }
+                    $diagnosa[$kunci] = $i + 1;
+                }
+                $ada = $error ? null : self::diagnosaSudahAda($resource);
+                if (($ada['resourceType'] ?? null) == 'Condition') {
+                    $error = ['status' => false, 'duplikat' => true, 'message' => 'Diagnosa '.($ada['code']['coding'][0]['code'] ?? '')
+                        .' sudah ada di kunjungan ini (ID '.$ada['id'].'). Hapus entry ini dari Bundle.'];
+                } else if ($ada) {
+                    $error = $ada;
+                }
+            }
+            if ($error) {
+                $error['message'] = 'Entry ke-'.($i + 1).' Bundle: '.$error['message'];
+                return $error;
+            }
+        }
         $http = HttpRequest::post(Url::fhirUrl(),$formData);
         if ($http['status']) {
-            $result = jsonResponse\Fhir::bundle($http['response']);
+            $result = self::tandaiDuplikat(jsonResponse\Fhir::bundle($http['response']), $http, 'Bundle');
             // urutan entry respons = urutan entry kiriman: sertakan fullUrl agar urn:uuid bisa dipetakan ke ID Satu Sehat
             foreach ($result['data']['entry'] ?? [] as $i => $entry) {
                 $result['data']['entry'][$i]['fullUrl'] = $formData['entry'][$i]['fullUrl'] ?? null;
@@ -1033,12 +1267,21 @@ class SatuSehatCore
      */
     public static function createClinicalResource($resourceType, $encounter, array $data, $practitioner = null)
     {
+        // builder mengisi waktu dari jam masuk kunjungan bila kosong: untuk tindakan & obat waktu harus diisi sendiri
+        if (isset(self::WAKTU_WAJIB[$resourceType])
+            && ($error = self::cekWaktuParam($resourceType, $data['datetime'] ?? self::waktuKejadian($resourceType, $data), self::labelWaktu($resourceType, $data)))) {
+            return $error;
+        }
         $formData = jsonData\Resource::formData($resourceType,$encounter,$data,$practitioner);
         return self::createResource($resourceType,$formData);
     }
 
     public static function updateClinicalResource($resourceType, $ihsNumber, $encounter, array $data, $practitioner = null)
     {
+        if (isset(self::WAKTU_WAJIB[$resourceType])
+            && ($error = self::cekWaktuParam($resourceType, $data['datetime'] ?? self::waktuKejadian($resourceType, $data), self::labelWaktu($resourceType, $data)))) {
+            return $error;
+        }
         $formData = jsonData\Resource::formData($resourceType,$encounter,$data,$practitioner);
         return self::updateResource($resourceType,$ihsNumber,$formData);
     }

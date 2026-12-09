@@ -9,7 +9,7 @@ use syahrulzzadie\SatuSehat\Utilitys\StrHelper;
 
 class ServiceRequest
 {
-    public static function formCreateData($noPermintaan,$encounter,$code,$name,$description)
+    public static function formCreateData($noPermintaan,$encounter,$code,$name,$description,$waktuPermintaan = null)
     {
         $organizationId = Enviroment::organizationId();
         return [
@@ -50,11 +50,13 @@ class ServiceRequest
                 "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Kunjungan pasien ".$encounter->patient->name." pada ".StrHelper::dateTimeId($encounter->period_start)
             ],
-            "occurrenceDateTime"=> DateTimeFormat::parse($encounter->period_start)
+            // waktu permintaan sebenarnya; tanpa ini permintaan harian rawat inap tercatat di jam masuk
+            "occurrenceDateTime"=> DateTimeFormat::parse($waktuPermintaan ?? $encounter->period_start),
+            "authoredOn"=> DateTimeFormat::parse($waktuPermintaan ?? $encounter->period_start)
         ];
     }
 
-    public static function formUpdateData($ihsNumber,$noPermintaan,$encounter,$code,$name,$description)
+    public static function formUpdateData($ihsNumber,$noPermintaan,$encounter,$code,$name,$description,$waktuPermintaan = null)
     {
         $organizationId = Enviroment::organizationId();
         return [
@@ -96,11 +98,13 @@ class ServiceRequest
                 "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Kunjungan pasien ".$encounter->patient->name." pada ".StrHelper::dateTimeId($encounter->period_start)
             ],
-            "occurrenceDateTime"=> DateTimeFormat::parse($encounter->period_start)
+            // waktu permintaan sebenarnya; tanpa ini permintaan harian rawat inap tercatat di jam masuk
+            "occurrenceDateTime"=> DateTimeFormat::parse($waktuPermintaan ?? $encounter->period_start),
+            "authoredOn"=> DateTimeFormat::parse($waktuPermintaan ?? $encounter->period_start)
         ];
     }
 
-    public static function formCreateDataRadiologi($noPermintaan,$encounter,$code,$name,$description,$acsn)
+    public static function formCreateDataRadiologi($noPermintaan,$encounter,$code,$name,$description,$acsn,$waktuPermintaan = null)
     {
         $organizationId = Enviroment::organizationId();
         return [
@@ -165,11 +169,13 @@ class ServiceRequest
                 "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Kunjungan pasien ".$encounter->patient->name." pada ".StrHelper::dateTimeId($encounter->period_start)
             ],
-            "occurrenceDateTime"=> DateTimeFormat::parse($encounter->period_start)
+            // waktu permintaan sebenarnya; tanpa ini permintaan harian rawat inap tercatat di jam masuk
+            "occurrenceDateTime"=> DateTimeFormat::parse($waktuPermintaan ?? $encounter->period_start),
+            "authoredOn"=> DateTimeFormat::parse($waktuPermintaan ?? $encounter->period_start)
         ];
     }
 
-    public static function formUpdateDataRadiologi($ihsNumber,$noPermintaan,$encounter,$code,$name,$description,$acsn)
+    public static function formUpdateDataRadiologi($ihsNumber,$noPermintaan,$encounter,$code,$name,$description,$acsn,$waktuPermintaan = null)
     {
         $organizationId = Enviroment::organizationId();
         return [
@@ -235,7 +241,9 @@ class ServiceRequest
                 "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
                 "display"=> "Kunjungan pasien ".$encounter->patient->name." pada ".StrHelper::dateTimeId($encounter->period_start)
             ],
-            "occurrenceDateTime"=> DateTimeFormat::parse($encounter->period_start)
+            // waktu permintaan sebenarnya; tanpa ini permintaan harian rawat inap tercatat di jam masuk
+            "occurrenceDateTime"=> DateTimeFormat::parse($waktuPermintaan ?? $encounter->period_start),
+            "authoredOn"=> DateTimeFormat::parse($waktuPermintaan ?? $encounter->period_start)
         ];
     }
 }

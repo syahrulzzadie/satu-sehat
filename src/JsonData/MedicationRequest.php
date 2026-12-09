@@ -8,7 +8,7 @@ use syahrulzzadie\SatuSehat\Utilitys\Enviroment;
 
 class MedicationRequest
 {
-    public static function formCreateData($encounter, $medication, $noRawat, $aturanPakai, $category = 'outpatient')
+    public static function formCreateData($encounter, $medication, $noRawat, $aturanPakai, $category = 'outpatient', $waktuResep = null)
     {
         $organizationId = Enviroment::organizationId();
         $expiredYear = intval(date("Y")+1);
@@ -46,7 +46,7 @@ class MedicationRequest
             "encounter"=> [
                 "reference"=> Fhir::ref('Encounter', $encounter->ihs_number)
             ],
-            "authoredOn"=> DateTimeFormat::parse($encounter->period_start),
+            "authoredOn"=> DateTimeFormat::parse($waktuResep ?? $encounter->period_start),
             "requester"=> [
                 "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                 "display"=> $encounter->practitioner->name
@@ -86,7 +86,7 @@ class MedicationRequest
                     "code"=> "d"
                 ],
                 "validityPeriod"=> [
-                    "start"=> DateTimeFormat::now(),
+                    "start"=> $waktuResep ? DateTimeFormat::parse($waktuResep) : DateTimeFormat::now(),
                     "end"=> $expiredYear."-01-01T12:00:00+07:00"
                 ],
                 "numberOfRepeatsAllowed"=> 0,
@@ -109,7 +109,7 @@ class MedicationRequest
         ];
     }
 
-    public static function formUpdateData($ihsNumber, $encounter, $medication, $noRawat, $aturanPakai, $category = 'outpatient')
+    public static function formUpdateData($ihsNumber, $encounter, $medication, $noRawat, $aturanPakai, $category = 'outpatient', $waktuResep = null)
     {
         $organizationId = Enviroment::organizationId();
         $expiredYear = intval(date("Y")+1);
@@ -148,7 +148,7 @@ class MedicationRequest
             "encounter"=> [
                 "reference"=> Fhir::ref('Encounter', $encounter->ihs_number)
             ],
-            "authoredOn"=> DateTimeFormat::parse($encounter->period_start),
+            "authoredOn"=> DateTimeFormat::parse($waktuResep ?? $encounter->period_start),
             "requester"=> [
                 "reference"=> Fhir::ref('Practitioner', $encounter->practitioner->ihs_number),
                 "display"=> $encounter->practitioner->name
@@ -188,7 +188,7 @@ class MedicationRequest
                     "code"=> "d"
                 ],
                 "validityPeriod"=> [
-                    "start"=> DateTimeFormat::now(),
+                    "start"=> $waktuResep ? DateTimeFormat::parse($waktuResep) : DateTimeFormat::now(),
                     "end"=> $expiredYear."-01-01T12:00:00+07:00"
                 ],
                 "numberOfRepeatsAllowed"=> 0,

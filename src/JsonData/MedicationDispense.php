@@ -8,7 +8,7 @@ use syahrulzzadie\SatuSehat\Utilitys\Enviroment;
 
 class MedicationDispense
 {
-    public static function formCreateData($encounter, $practitioner, $noRawat, $medicationRequest)
+    public static function formCreateData($encounter, $practitioner, $noRawat, $medicationRequest, $waktuDiserahkan = null, $waktuDisiapkan = null)
     {
         $organizationId = Enviroment::organizationId();
         return [
@@ -49,12 +49,12 @@ class MedicationDispense
                 "reference"=> Fhir::ref('Location', $encounter->location->ihs_number),
                 "display"=> $encounter->location->name
             ],
-            "whenPrepared"=> DateTimeFormat::now(),
-            "whenHandedOver"=> DateTimeFormat::now()
+            "whenPrepared"=> self::waktu($waktuDisiapkan ?? $waktuDiserahkan),
+            "whenHandedOver"=> self::waktu($waktuDiserahkan)
         ];
     }
 
-    public static function formUpdateData($ihsNumber, $encounter, $practitioner, $noRawat, $medicationRequest)
+    public static function formUpdateData($ihsNumber, $encounter, $practitioner, $noRawat, $medicationRequest, $waktuDiserahkan = null, $waktuDisiapkan = null)
     {
         $organizationId = Enviroment::organizationId();
         return [
@@ -96,8 +96,13 @@ class MedicationDispense
                 "reference"=> Fhir::ref('Location', $encounter->location->ihs_number),
                 "display"=> $encounter->location->name
             ],
-            "whenPrepared"=> DateTimeFormat::now(),
-            "whenHandedOver"=> DateTimeFormat::now()
+            "whenPrepared"=> self::waktu($waktuDisiapkan ?? $waktuDiserahkan),
+            "whenHandedOver"=> self::waktu($waktuDiserahkan)
         ];
+    }
+
+    private static function waktu($dateTime)
+    {
+        return $dateTime ? DateTimeFormat::parse($dateTime) : DateTimeFormat::now();
     }
 }

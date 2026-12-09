@@ -7,7 +7,7 @@ use syahrulzzadie\SatuSehat\Utilitys\DateTimeFormat;
 
 class Procedure
 {
-    public static function formCreateData($encounter, $procedureCode, $procedureName)
+    public static function formCreateData($encounter, $procedureCode, $procedureName, $waktuMulai = null, $waktuSelesai = null)
     {
         return [
             "resourceType"=> "Procedure",
@@ -37,11 +37,12 @@ class Procedure
             ],
             "encounter"=> [
                 "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
-                "display"=> "Tindakan pasien ".$encounter->patient->name." pada ".$encounter->period_start
+                "display"=> "Tindakan pasien ".$encounter->patient->name." pada ".($waktuMulai ?? $encounter->period_start)
             ],
             "performedPeriod"=> [
-                "start"=> DateTimeFormat::parse($encounter->period_start),
-                "end"=> DateTimeFormat::parse($encounter->period_start)
+                // waktu tindakan sebenarnya; tanpa ini rawat inap berhari-hari tercatat di jam masuk
+                "start"=> DateTimeFormat::parse($waktuMulai ?? $encounter->period_start),
+                "end"=> DateTimeFormat::parse($waktuSelesai ?? $waktuMulai ?? $encounter->period_start)
             ],
             "performer"=> [
                 [
@@ -54,7 +55,7 @@ class Procedure
         ];
     }
 
-    public static function formUpdateData($ihsNumber, $encounter, $procedureCode, $procedureName)
+    public static function formUpdateData($ihsNumber, $encounter, $procedureCode, $procedureName, $waktuMulai = null, $waktuSelesai = null)
     {
         return [
             "id"=> $ihsNumber,
@@ -85,11 +86,12 @@ class Procedure
             ],
             "encounter"=> [
                 "reference"=> Fhir::ref('Encounter', $encounter->ihs_number),
-                "display"=> "Tindakan pasien ".$encounter->patient->name." pada ".$encounter->period_start
+                "display"=> "Tindakan pasien ".$encounter->patient->name." pada ".($waktuMulai ?? $encounter->period_start)
             ],
             "performedPeriod"=> [
-                "start"=> DateTimeFormat::parse($encounter->period_start),
-                "end"=> DateTimeFormat::parse($encounter->period_start)
+                // waktu tindakan sebenarnya; tanpa ini rawat inap berhari-hari tercatat di jam masuk
+                "start"=> DateTimeFormat::parse($waktuMulai ?? $encounter->period_start),
+                "end"=> DateTimeFormat::parse($waktuSelesai ?? $waktuMulai ?? $encounter->period_start)
             ],
             "performer"=> [
                 [
