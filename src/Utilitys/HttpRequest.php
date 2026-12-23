@@ -223,18 +223,22 @@ class HttpRequest
         return null;
     }
 
-    /** Observation hasil lab / radiologi: kategori laboratory / imaging (array FHIR atau string shortcut builder). */
+    /** Observation hasil lab / radiologi: kategori laboratory / imaging. */
     public static function hasilLabRad(array $resource)
+    {
+        return self::berkategori($resource, ['laboratory', 'imaging']);
+    }
+
+    /** Kategori Observation berupa array FHIR atau string shortcut builder. */
+    private static function berkategori(array $resource, array $dicari)
     {
         $kategori = $resource['category'] ?? [];
         if (is_string($kategori)) {
-            return in_array($kategori, ['laboratory', 'imaging']);
+            return in_array($kategori, $dicari);
         }
         foreach ((array) $kategori as $concept) {
-            foreach ((is_array($concept) ? $concept['coding'] ?? [] : []) as $coding) {
-                if (in_array($coding['code'] ?? null, ['laboratory', 'imaging'])) {
-                    return true;
-                }
+            if (is_array($concept) && array_intersect($dicari, array_column($concept['coding'] ?? [], 'code'))) {
+                return true;
             }
         }
         return false;
@@ -253,6 +257,56 @@ class HttpRequest
         return $codes;
     }
 
+    /** Kode lokasi tubuh diagnosa (Condition.bodySite berupa list), mis. mata kiri / mata kanan. */
+    public static function kodeLokasi(array $condition)
+    {
+        $codes = [];
+        foreach ($condition['bodySite'] ?? [] as $lokasi) {
+            $codes = array_merge($codes, self::kodeConcept($lokasi));
+        }
+        sort($codes);
+        return $codes;
+    }
+
+    /**
+     * Identitas obat. Referensi "#..." hanya nomor lokal di dalam kiriman dan bisa sama untuk obat berbeda,
+     * jadi yang dibandingkan isi obatnya: kode KFA, atau komposisi untuk racikan tanpa kode.
+     */
+    private static function identitasObat(array $resource)
+    {
+        $ref = $resource['medicationReference']['reference'] ?? '';
+        if ($ref === '') {
+            return implode(',', self::kodeConcept($resource['medicationCodeableConcept'] ?? []));
+        }
+        foreach ($ref[0] == '#' ? $resource['contained'] ?? [] : [] as $obat) {
+            if ('#'.($obat['id'] ?? '') === $ref) {
+                $kode = self::kodeConcept($obat['code'] ?? []);
+                unset($obat['id'], $obat['identifier']);
+                return $kode ? implode(',', $kode) : md5(json_encode($obat['ingredient'] ?? $obat));
+            }
+        }
+        return $ref;
+    }
+
+    /**
+     * Observasi selain TTV, lab & radiologi (pemeriksaan fisik, survei, SMPK) sering memakai satu kode umum untuk beberapa
+     * temuan pada jam yang sama (penyebab kematian a/b/c/d), jadi isinya ikut dibandingkan. '' = isi tidak dibandingkan.
+     */
+    private static function isiObservasi(array $resource)
+    {
+        if (self::berkategori($resource, ['vital-signs', 'laboratory', 'imaging'])) {
+            return '';
+        }
+        $isi = ['text' => $resource['code']['text'] ?? null];
+        foreach ($resource as $field => $nilai) {
+            if ($field == 'component' || strpos($field, 'value') === 0) {
+                $isi[$field] = $nilai;
+            }
+        }
+        ksort($isi);
+        return ';'.md5(json_encode($isi));
+    }
+
     private static function kunciKejadian(array $resource)
     {
         $kode = function ($concept) {
@@ -260,31 +314,34 @@ class HttpRequest
         };
         $type = $resource['resourceType'] ?? null;
         if ($type == 'Condition') {
-            // diagnosa ketat: pasien + kunjungan + kode, tanpa waktu & kategori
+            // diagnosa ketat: pasien + kunjungan + kode (+ lokasi tubuh bila diisi), tanpa waktu & kategori
             $encounter = $resource['encounter']['reference'] ?? '';
             $codes = $kode($resource['code'] ?? []);
-            return $encounter !== '' && $codes !== '' ? implode('#', [$type, $resource['subject']['reference'] ?? '', $encounter, $codes]) : null;
+            $bagian = [$type, $resource['subject']['reference'] ?? '', $encounter, $codes];
+            if ($lokasi = self::kodeLokasi($resource)) {
+                $bagian[] = implode(',', $lokasi);
+            }
+            return $encounter !== '' && $codes !== '' ? implode('#', $bagian) : null;
         }
         $waktu = self::waktuKejadian($resource);
         if (!is_string($waktu) || ($detik = strtotime($waktu)) === false) {
             return null;
         }
-        $obat = $resource['medicationReference']['reference'] ?? $kode($resource['medicationCodeableConcept'] ?? []);
         $ref = function ($field) use ($resource) {
             $list = isset($resource[$field]['reference']) ? [$resource[$field]] : ($resource[$field] ?? []);
             return implode(',', array_column($list, 'reference'));
         };
-        // pembeda selain kode: spesimen / janin (focus) / lokasi tubuh observasi, spesimen laporan hasil
+        // pembeda selain kode: spesimen / janin (focus) / lokasi tubuh / isi observasi, spesimen laporan hasil
         $pembeda = [
             'MedicationDispense' => $ref('authorizingPrescription'),
-            'Observation' => implode(';', [$ref('specimen'), $ref('focus'), $kode($resource['bodySite'] ?? [])]),
+            'Observation' => implode(';', [$ref('specimen'), $ref('focus'), $kode($resource['bodySite'] ?? [])]).($type == 'Observation' ? self::isiObservasi($resource) : ''),
             'DiagnosticReport' => $ref('specimen')
         ];
         $bagian = [
             $type,
             $resource['subject']['reference'] ?? '',
             $resource['encounter']['reference'] ?? ($resource['context']['reference'] ?? ''),
-            in_array($type, ['Procedure', 'ServiceRequest', 'Observation', 'DiagnosticReport']) ? $kode($resource['code'] ?? []) : $obat,
+            in_array($type, ['Procedure', 'ServiceRequest', 'Observation', 'DiagnosticReport']) ? $kode($resource['code'] ?? []) : self::identitasObat($resource),
             $pembeda[$type] ?? '',
             gmdate('Y-m-d\TH:i:s', $detik) // zona waktu disamakan: 14:00+07:00 == 07:00Z
         ];

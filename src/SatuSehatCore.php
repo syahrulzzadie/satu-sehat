@@ -992,7 +992,8 @@ class SatuSehatCore
     }
 
     /**
-     * Diagnosa ketat: satu kunjungan tidak boleh punya kode diagnosa yang sama dua kali, berapa pun jamnya.
+     * Diagnosa ketat: satu kunjungan tidak boleh punya kode diagnosa yang sama dua kali, berapa pun jamnya,
+     * kecuali lokasi tubuhnya berbeda (lihat diagnosaSama).
      * Selain penjaga cache di HttpRequest, Satu Sehat dicek langsung (Condition?encounter=) agar diagnosa dari
      * komputer / sesi lain atau yang cache-nya sudah habis ikut terdeteksi. Gagal cek = tidak dikirim (aman dari double).
      * Hasil null = boleh dikirim. Create: diagnosa yang sudah ada (duplikat => true). Update ($kecualiId): ditolak.
@@ -1017,16 +1018,30 @@ class SatuSehatCore
         return $result;
     }
 
-    /** null = tidak ada / tidak bisa dicek (encounter baru urn:uuid); resource Condition = sudah ada; array lain = gagal cek. */
-    private static function diagnosaSudahAda(array $condition, $kecualiId = null)
+    /** Kode sama = diagnosa sama, kecuali keduanya menyebut lokasi tubuh (bodySite) yang berbeda, mis. katarak mata kiri & kanan. */
+    private static function diagnosaSama(array $a, array $b)
     {
-        $kode = HttpRequest::kodeConcept($condition['code'] ?? []);
+        $lokasiA = HttpRequest::kodeLokasi($a);
+        $lokasiB = HttpRequest::kodeLokasi($b);
+        return array_intersect(HttpRequest::kodeConcept($a['code'] ?? []), HttpRequest::kodeConcept($b['code'] ?? []))
+            && (!$lokasiA || !$lokasiB || array_intersect($lokasiA, $lokasiB));
+    }
+
+    /**
+     * null = tidak ada / tidak bisa dicek (encounter baru urn:uuid); resource Condition = sudah ada; array lain = gagal cek.
+     * $hasilCari menyimpan hasil pencarian per kunjungan agar Bundle berisi banyak diagnosa cukup sekali GET.
+     */
+    private static function diagnosaSudahAda(array $condition, $kecualiId = null, array &$hasilCari = [])
+    {
         $encounter = $condition['encounter']['reference'] ?? '';
-        if (!$kode || strpos($encounter, 'Encounter/') !== 0) {
+        if (!HttpRequest::kodeConcept($condition['code'] ?? []) || strpos($encounter, 'Encounter/') !== 0) {
             return null;
         }
         // shortcut: hanya halaman pertama hasil pencarian, cukup untuk jumlah diagnosa wajar per kunjungan
-        $http = HttpRequest::get(Url::fhirUrl('Condition', ['encounter' => substr($encounter, strlen('Encounter/'))]));
+        if (!isset($hasilCari[$encounter])) {
+            $hasilCari[$encounter] = HttpRequest::get(Url::fhirUrl('Condition', ['encounter' => substr($encounter, strlen('Encounter/'))]));
+        }
+        $http = $hasilCari[$encounter];
         if (!$http['status']) {
             $error = jsonResponse\Error::http($http);
             $error['message'] = 'Diagnosa belum dikirim: pengecekan diagnosa ganda di Satu Sehat gagal, coba lagi. '.$error['message'];
@@ -1038,7 +1053,7 @@ class SatuSehatCore
                 || in_array('entered-in-error', array_column($ada['verificationStatus']['coding'] ?? [], 'code'))) {
                 continue;
             }
-            if (array_intersect($kode, HttpRequest::kodeConcept($ada['code'] ?? []))) {
+            if (self::diagnosaSama($condition, $ada)) {
                 return $ada;
             }
         }
@@ -1223,20 +1238,21 @@ class SatuSehatCore
     {
         $formData = jsonData\Bundle::transaction($entries);
         $diagnosa = [];
+        $hasilCari = [];
         foreach ($formData['entry'] as $i => $entry) {
             $resource = $entry['resource'];
             if (!($error = self::cekWaktuResource($resource)) && ($resource['resourceType'] ?? null) == 'Condition') {
                 // diagnosa ketat: kode sama dalam satu kunjungan, baik sesama entry maupun yang sudah ada di Satu Sehat
-                foreach (HttpRequest::kodeConcept($resource['code'] ?? []) as $kode) {
-                    $kunci = ($resource['encounter']['reference'] ?? '').'#'.$kode;
-                    if (isset($diagnosa[$kunci]) && $kunci[0] != '#') {
-                        $error = ['status' => false, 'duplikat' => true, 'message' => 'Diagnosa '.explode('|', $kode)[1]
-                            .' muncul dua kali untuk kunjungan yang sama (entry ke-'.$diagnosa[$kunci].' dan ke-'.($i + 1).').'];
+                $encounter = $resource['encounter']['reference'] ?? '';
+                foreach ($diagnosa[$encounter] ?? [] as $ke => $lain) {
+                    if ($encounter !== '' && self::diagnosaSama($resource, $lain)) {
+                        $error = ['status' => false, 'duplikat' => true, 'message' => 'Diagnosa '.($resource['code']['coding'][0]['code'] ?? '')
+                            .' muncul dua kali untuk kunjungan yang sama (entry ke-'.$ke.' dan ke-'.($i + 1).').'];
                         break;
                     }
-                    $diagnosa[$kunci] = $i + 1;
                 }
-                $ada = $error ? null : self::diagnosaSudahAda($resource);
+                $diagnosa[$encounter][$i + 1] = $resource;
+                $ada = $error ? null : self::diagnosaSudahAda($resource, null, $hasilCari);
                 if (($ada['resourceType'] ?? null) == 'Condition') {
                     $error = ['status' => false, 'duplikat' => true, 'message' => 'Diagnosa '.($ada['code']['coding'][0]['code'] ?? '')
                         .' sudah ada di kunjungan ini (ID '.$ada['id'].'). Hapus entry ini dari Bundle.'];

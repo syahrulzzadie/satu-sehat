@@ -178,7 +178,8 @@ SS::saveEncounter([
 | 30 Rujukan | `createTask`, `createClinicalResource('ServiceRequest', ...)` |
 | 49 Data Kelahiran | `getStatusDataKelahiran` |
 | 52 UPD (Unit Pelayanan Darah) | `createBiologicallyDerivedProduct`, `updateBiologicallyDerivedProduct` (distribusi/pemusnahan), `createSupplyRequest`, `createSupplyDelivery`, builder `Specimen`/`ServiceRequest`/`DiagnosticReport`/`Observation` |
-| 51 TTE | `createConsent`, `createProvenance`, `createTask` |
+| 48 SMPK (versi 7) | builder `Observation` + `createComposition`/`createResource('Composition', ...)`. Setelah diverifikasi Tim Sentral Koder Kemenkes, baca hasilnya dengan `getResource('Observation', $id)` (component `verify-code`, kini ICD-11 `Fhir::ICD11`) dan `getResource('Composition', $id)` (entry Observation UCoD, LOINC `80359-3`). Verifikasi kode, Observation UCoD, dan PATCH Composition dikerjakan Tim Sentral Koder, bukan fasyankes |
+| 51 TTE | `createConsent`, `createProvenance`, `createTask`. **Hanya tersedia di Sandbox** (pemberitahuan resmi di Postman: akses production dibatasi) |
 | Master Data APIGEE | `getMasterWilayah('provinces', [...], 'v1')`, `getMasterSarana`, `getKfaPriceJkn`, `searchKfaAlkes` |
 | Master Data KPTL | `searchKptl($endpoint, $body)`; isi `Constant::$kptlUrl` dulu (host tidak tercantum di Postman publik) |
 | 01 Mencari Pasien & Nakes | `getPatientById`, `searchPatient`, `getPractitionerById`, `searchPractitioner` |
@@ -189,6 +190,7 @@ Tidak dicakup library: request `{{webhook_url}}` (contoh payload yang *diterima*
 `POST` resource FHIR (create resource, `sendBundle`) dijaga otomatis lewat Laravel Cache:
 * **Tindakan, obat & permintaan lab / radiologi** (Procedure, MedicationRequest, MedicationDispense, MedicationAdministration,
   ServiceRequest): data dianggap sama bila **kejadiannya** sama: pasien + kunjungan + kode tindakan / pemeriksaan / obat (+ resep asal untuk penyerahan obat) + **tanggal & jam**.
+  Obat yang ditulis di dalam kiriman (`contained`, referensi `#...`) dibandingkan dari kode KFA-nya, atau komposisi + dosis untuk racikan tanpa kode.
   Field lain (nama, catatan, aturan pakai, jam selesai) tidak menentukan. Diingat 7 hari (`HttpRequest::$jedaDuplikatKejadian`).
 * Resource lain: body yang sama (fullUrl `urn:uuid` Bundle dan `Composition.date` otomatis diabaikan) yang **berhasil**
   tersimpan dalam 10 menit terakhir tidak dikirim ulang.
@@ -226,15 +228,18 @@ Waktu permintaan lab / radiologi dipakai untuk `authoredOn` dan `occurrenceDateT
 termasuk rujukan dan rencana kontrol.
 Untuk observasi dipakai `effectiveDateTime` (atau `effectivePeriod.start`, mis. data stok obat), kecuali hasil lab / radiologi
 (Observation kategori `laboratory` / `imaging`) yang memakai **jam hasil keluar** (`issued`) seperti DiagnosticReport.
-Observasi: kode sama + spesimen / janin (`focus`) / lokasi tubuh sama + tanggal & jam sama = duplikat, walau nilainya berbeda;
-nilai yang salah ketik diperbaiki dengan `updateObservation` / `enteredInError`, bukan dikirim ulang.
+TTV, lab & radiologi: kode sama + spesimen / janin (`focus`) / lokasi tubuh sama + tanggal & jam sama = duplikat, walau nilainya berbeda.
+Observasi lain (pemeriksaan fisik, survei, SMPK, atau tanpa kategori): isi (`value[x]`, `component`, `code.text`) ikut dibandingkan, karena satu kode
+umum dipakai untuk beberapa temuan pada jam yang sama (penyebab kematian a/b/c/d, "bintil sakit" & "nyeri perut").
+Nilai yang salah ketik diperbaiki dengan `updateObservation` / `updateResource` / `enteredInError`, bukan dikirim ulang.
 Hasil lab / radiologi (Observation `laboratory` / `imaging` dan DiagnosticReport) memakai **jam hasil keluar** (`issued`, parameter `$issuedDateTime`), bukan jam pemeriksaan:
 kode sama + spesimen sama + jam hasil keluar sama = duplikat, walau kesimpulannya berbeda. `$issuedDateTime` tidak lagi
 otomatis diisi dari jam pemeriksaan.
 Nebulisasi / darah lengkap hari ke-1, ke-2, ke-3 (jam berbeda) = 3 data. Tindakan / pemeriksaan yang sama, tanggal & jam sama = duplikat.
 
 **Diagnosa (Condition) ketat: satu kunjungan tidak boleh punya kode diagnosa yang sama dua kali**, berapa pun jam dan kategorinya
-(diagnosa kunjungan, riwayat, keluhan). Tidak ada parameter waktu; `recordedDate` diisi jam masuk kunjungan.
+(diagnosa kunjungan, riwayat, keluhan). Satu-satunya pengecualian: kedua diagnosa mengisi kode `bodySite` yang berbeda
+(mis. katarak mata kiri & mata kanan), dikirim lewat `createClinicalResource('Condition', ...)`. Tidak ada parameter waktu; `recordedDate` diisi jam masuk kunjungan.
 ```php
 $r = SS::createCondition($encounter, 'A91', 'Dengue haemorrhagic fever');
 // kode sama di kunjungan yang sama: ['status' => true, 'duplikat' => true, 'data' => ['ihs_number' => ID lama, ...],

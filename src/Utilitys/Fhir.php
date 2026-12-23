@@ -14,6 +14,7 @@ class Fhir
     const SNOMED = 'http://snomed.info/sct';
     const LOINC = 'http://loinc.org';
     const ICD10 = 'http://hl7.org/fhir/sid/icd-10';
+    const ICD11 = 'http://id.who.int/icd/release/11/mms';
     const ICD9CM = 'http://hl7.org/fhir/sid/icd-9-cm';
     const UCUM = 'http://unitsofmeasure.org';
     const KFA = 'http://sys-ids.kemkes.go.id/kfa';
